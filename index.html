@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tarea de Selección de Wason — Protocolo Experimental UNED</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("uned_wason_theme_v1");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Cabecera institucional / académica -->
+  <header class="app-header" role="banner">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">W</div>
+        <div class="brand-text">
+          <h1 class="brand-title">Tarea de Selección de Wason</h1>
+          <p class="brand-subtitle">Protocolo Experimental · Psicología del Desarrollo II (UNED)</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="header-participant-badge" class="participant-badge hidden" aria-live="polite"></span>
+        <button
+          type="button"
+          id="btn-toggle-theme"
+          class="btn btn-ghost btn-sm theme-toggle-btn"
+          aria-label="Cambiar entre modo claro y modo oscuro"
+          title="Cambiar tema (Claro / Oscuro)"
+        >
+          <svg class="icon-inline icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-inline icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <span id="theme-toggle-label">Modo oscuro</span>
+        </button>
+        <button
+          type="button"
+          id="btn-open-researcher"
+          class="btn btn-ghost btn-sm"
+          aria-haspopup="dialog"
+          aria-controls="researcher-modal"
+        >
+          <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 3v18h18" />
+            <path d="M7 16l4-4 4 4 5-6" />
+          </svg>
+          <span>Panel de Datos / Investigador</span>
+          <span id="researcher-count-pill" class="count-pill">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de progreso unidireccional (sin navegación hacia atrás) -->
+    <nav id="wizard-progress" class="wizard-progress hidden" aria-label="Progreso del experimento">
+      <div class="progress-inner">
+        <div class="progress-meta">
+          <span id="progress-block-label" class="progress-block-label">Bloque 1 de 2</span>
+          <span id="progress-step-label" class="progress-step-label">Familiarización</span>
+        </div>
+        <ol class="progress-steps" id="progress-steps-list">
+          <li data-step="familiarization"><span>1. Ejemplo</span></li>
+          <li data-step="selection"><span>2. Selección</span></li>
+          <li data-step="justification"><span>3. Justificación</span></li>
+          <li data-step="feedback"><span>4. Comprobación</span></li>
+        </ol>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Contenido principal del Wizard -->
+  <main id="app-main" class="app-main" role="main">
+    <!-- =====================================================
+         FASE 1: CONFIGURACIÓN Y REGISTRO SOCIODEMOGRÁFICO
+         ===================================================== -->
+    <section id="view-setup" class="view-section active" aria-labelledby="setup-heading">
+      <div class="card-panel setup-panel">
+        <div class="panel-header">
+          <span class="eyebrow">Registro de Participante y Diseño</span>
+          <h2 id="setup-heading">Configuración del Experimento</h2>
+          <p class="panel-lead">
+            Complete los datos sociodemográficos del participante y seleccione el diseño experimental antes de comenzar.
+            Una vez iniciada la prueba, no será posible retroceder a fases anteriores.
+          </p>
+        </div>
+
+        <form id="setup-form" novalidate>
+          <!-- Sección A: Datos Sociodemográficos -->
+          <fieldset class="form-section">
+            <legend class="form-section-title">1. Datos sociodemográficos</legend>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="input-participant-id">Código / ID del participante <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="input-participant-id"
+                  name="participantId"
+                  required
+                  maxlength="24"
+                  autocomplete="off"
+                  placeholder="S01"
+                />
+                <small class="field-hint">Autogenerado secuencialmente; puede editarlo si sigue otra codificación.</small>
+              </div>
+
+              <div class="form-field">
+                <label for="input-age">Edad (años) <span class="req">*</span></label>
+                <input
+                  type="number"
+                  id="input-age"
+                  name="age"
+                  required
+                  min="6"
+                  max="120"
+                  step="1"
+                  placeholder="Ej. 24"
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="input-sex">Sexo <span class="req">*</span></label>
+                <select id="input-sex" name="sex" required>
+                  <option value="" disabled selected>Seleccione una opción…</option>
+                  <option value="Mujer">Mujer</option>
+                  <option value="Hombre">Hombre</option>
+                  <option value="No binario">No binario</option>
+                  <option value="Prefiero no indicar">Prefiero no indicar</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="input-education">Nivel educativo <span class="req">*</span></label>
+                <select id="input-education" name="education" required>
+                  <option value="" disabled selected>Seleccione una opción…</option>
+                  <option value="Educación Primaria">Educación Primaria</option>
+                  <option value="ESO / Educación Secundaria">ESO / Educación Secundaria</option>
+                  <option value="Bachillerato / FP">Bachillerato / FP</option>
+                  <option value="Grado / Licenciatura">Grado / Licenciatura</option>
+                  <option value="Máster / Doctorado">Máster / Doctorado</option>
+                  <option value="Otro">Otro</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
+          <!-- Sección B: Diseño Experimental -->
+          <fieldset class="form-section">
+            <legend class="form-section-title">2. Diseño experimental (solo configurable antes de empezar)</legend>
+
+            <div class="design-grid" role="radiogroup" aria-label="Diseño experimental">
+              <label class="design-option">
+                <input type="radio" name="designMode" value="auto_counterbalanced" checked />
+                <div class="design-card">
+                  <div class="design-card-top">
+                    <span class="design-title">Automático (Contrabalanceado)</span>
+                    <span class="badge badge-accent">Recomendado</span>
+                  </div>
+                  <p class="design-desc">
+                    Alterna automáticamente el orden intra-grupo entre sujetos consecutivos.
+                  </p>
+                  <p class="design-next" id="counterbalance-preview">Próximo orden: Abstracta → Facilitadora</p>
+                </div>
+              </label>
+
+              <label class="design-option">
+                <input type="radio" name="designMode" value="intra_A" />
+                <div class="design-card">
+                  <div class="design-card-top">
+                    <span class="design-title">Intra-grupo (Orden A)</span>
+                  </div>
+                  <p class="design-desc">
+                    Abstracta → Facilitadora. El participante realiza ambas tareas en este orden.
+                  </p>
+                </div>
+              </label>
+
+              <label class="design-option">
+                <input type="radio" name="designMode" value="intra_B" />
+                <div class="design-card">
+                  <div class="design-card-top">
+                    <span class="design-title">Intra-grupo (Orden B)</span>
+                  </div>
+                  <p class="design-desc">
+                    Facilitadora → Abstracta. El participante realiza ambas tareas en orden inverso.
+                  </p>
+                </div>
+              </label>
+
+              <label class="design-option">
+                <input type="radio" name="designMode" value="inter_abstract" />
+                <div class="design-card">
+                  <div class="design-card-top">
+                    <span class="design-title">Inter-grupo: Solo Abstracta</span>
+                  </div>
+                  <p class="design-desc">
+                    Únicamente la condición de letras y números (E, D, 4, 7).
+                  </p>
+                </div>
+              </label>
+
+              <label class="design-option">
+                <input type="radio" name="designMode" value="inter_facilitative" />
+                <div class="design-card">
+                  <div class="design-card-top">
+                    <span class="design-title">Inter-grupo: Solo Facilitadora</span>
+                  </div>
+                  <p class="design-desc">
+                    Únicamente la condición de transporte y edad del conductor.
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            <div class="card-order-row">
+              <span class="card-order-label">Orden de presentación de las 4 tarjetas:</span>
+              <div class="segmented-control" role="radiogroup" aria-label="Orden de presentación de tarjetas">
+                <label class="segmented-option">
+                  <input type="radio" name="cardOrderMode" value="fixed" checked />
+                  <span>Fijo (estándar: p, no-p, q, no-q)</span>
+                </label>
+                <label class="segmented-option">
+                  <input type="radio" name="cardOrderMode" value="random" />
+                  <span>Aleatorizado</span>
+                </label>
+              </div>
+            </div>
+          </fieldset>
+
+          <div id="setup-error" class="form-alert hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-start-experiment" class="btn btn-primary btn-lg">
+              <span>Comenzar Experimento</span>
+              <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="M13 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         FASE 2: FAMILIARIZACIÓN (TARJETA DE EJEMPLO 3D)
+         ===================================================== -->
+    <section id="view-familiarization" class="view-section" aria-labelledby="fam-heading">
+      <div class="card-panel centered-panel">
+        <div class="panel-header text-center">
+          <span id="fam-eyebrow" class="eyebrow">Fase de Familiarización</span>
+          <h2 id="fam-heading">Tarjeta de Ejemplo</h2>
+          <p id="fam-instruction" class="panel-lead"></p>
+        </div>
+
+        <div class="example-stage">
+          <div id="example-card-mount" class="example-card-mount"></div>
+          <p id="fam-flip-status" class="flip-hint" aria-live="polite">
+            Haga clic sobre la tarjeta de ejemplo para voltearla y observar ambas caras.
+          </p>
+        </div>
+
+        <div class="form-actions centered-actions">
+          <button type="button" id="btn-continue-to-test" class="btn btn-primary btn-lg" disabled>
+            <span>Continuar a la prueba</span>
+            <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="M13 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         FASE 3: SELECCIÓN EXPERIMENTAL DE TARJETAS
+         ===================================================== -->
+    <section id="view-selection" class="view-section" aria-labelledby="sel-heading">
+      <div class="card-panel wide-panel">
+        <div class="rule-banner" role="region" aria-label="Regla condicional a comprobar">
+          <span class="rule-badge">Regla condicional a comprobar</span>
+          <blockquote id="sel-rule-text" class="rule-quote"></blockquote>
+        </div>
+
+        <div class="selection-instructions">
+          <h2 id="sel-heading" class="section-subtitle">¿Qué tarjeta o tarjetas es imprescindible levantar?</h2>
+          <p class="panel-lead-sm">
+            Observe las 4 tarjetas siguientes. Haga clic sobre aquellas que considere <strong>estrictamente necesarias</strong>
+            levantar para comprobar si la regla anterior se cumple o es falsa. En esta fase las tarjetas
+            <strong>no se darán la vuelta</strong>; solo quedarán marcadas como seleccionadas.
+          </p>
+        </div>
+
+        <div id="selection-cards-grid" class="wason-cards-grid" role="group" aria-label="Tarjetas experimentales"></div>
+
+        <div class="selection-footer">
+          <div class="selection-counter" id="selection-counter" aria-live="polite">
+            0 tarjetas seleccionadas
+          </div>
+          <button type="button" id="btn-confirm-selection" class="btn btn-primary btn-lg">
+            <span>Confirmar selección</span>
+            <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M20 6L9 17l-5-5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         FASE 4: JUSTIFICACIÓN (ENTREVISTA DIRIGIDA)
+         ===================================================== -->
+    <section id="view-justification" class="view-section" aria-labelledby="just-heading">
+      <div class="card-panel wide-panel">
+        <div class="rule-banner compact" role="region" aria-label="Regla condicional">
+          <span class="rule-badge">Regla evaluada</span>
+          <blockquote id="just-rule-text" class="rule-quote"></blockquote>
+        </div>
+
+        <div class="panel-header">
+          <span class="eyebrow">Entrevista Dirigida (Opcional)</span>
+          <h2 id="just-heading">Justificación de las elecciones</h2>
+          <p class="panel-lead-sm">
+            Si lo desea, explique brevemente por qué decidió <strong>levantar</strong> o <strong>no levantar</strong> cada una de las
+            cuatro tarjetas, pensando en lo que podría aparecer en su cara oculta. Este paso es opcional y puede avanzar directamente.
+          </p>
+        </div>
+
+        <!-- Mini resumen visual de las 4 tarjetas tal como las seleccionó -->
+        <div id="justification-cards-summary" class="wason-cards-grid mini-grid" aria-label="Resumen de tarjetas seleccionadas y descartadas"></div>
+
+        <form id="justification-form" novalidate>
+          <div id="justification-fields" class="justification-grid"></div>
+          <div id="justification-error" class="form-alert hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-finish-block" class="btn btn-primary btn-lg">
+              <span>Finalizar bloque y comprobar tarjetas</span>
+              <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="M13 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         FASE 5: RETROALIMENTACIÓN / COMPROBACIÓN PEDAGÓGICA
+         ===================================================== -->
+    <section id="view-feedback" class="view-section" aria-labelledby="fb-heading">
+      <div class="card-panel wide-panel">
+        <div class="rule-banner compact" role="region" aria-label="Regla condicional">
+          <span class="rule-badge">Regla comprobada</span>
+          <blockquote id="fb-rule-text" class="rule-quote"></blockquote>
+        </div>
+
+        <div class="feedback-header-row">
+          <div>
+            <span class="eyebrow">Cierre Pedagógico y Comprobación</span>
+            <h2 id="fb-heading">Voltee las tarjetas para comprobar su cara oculta</h2>
+            <p class="panel-lead-sm">
+              Haga clic en cada tarjeta para darle la vuelta y comprobar si cumple o contradice la regla condicional.
+            </p>
+          </div>
+          <button type="button" id="btn-flip-all-feedback" class="btn btn-secondary btn-sm">
+            Voltear todas las tarjetas
+          </button>
+        </div>
+
+        <div id="feedback-cards-grid" class="wason-cards-grid" aria-label="Tarjetas interactivas de comprobación"></div>
+
+        <!-- Diagnóstico del patrón y explicación didáctica -->
+        <div id="feedback-analysis" class="feedback-analysis"></div>
+
+        <div class="form-actions">
+          <button type="button" id="btn-next-after-feedback" class="btn btn-primary btn-lg">
+            <span id="btn-next-after-feedback-label">Continuar</span>
+            <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="M13 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         FASE FINAL: CIERRE DEL PARTICIPANTE
+         ===================================================== -->
+    <section id="view-complete" class="view-section" aria-labelledby="complete-heading">
+      <div class="card-panel centered-panel">
+        <div class="complete-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M8 12.5l2.8 2.8L16.5 9.5" />
+          </svg>
+        </div>
+        <span class="eyebrow">Sesión Finalizada</span>
+        <h2 id="complete-heading">¡Gracias por participar!</h2>
+        <p class="panel-lead">
+          Los datos de esta sesión se han registrado correctamente en el almacenamiento local del navegador.
+        </p>
+
+        <div id="complete-summary" class="complete-summary"></div>
+
+        <div class="form-actions centered-actions">
+          <button type="button" id="btn-new-participant" class="btn btn-primary btn-lg">
+            Evaluar nuevo participante
+          </button>
+          <button type="button" id="btn-open-researcher-from-end" class="btn btn-secondary btn-lg">
+            Abrir Panel de Investigador
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================
+       MODAL: PANEL DE DATOS / INVESTIGADOR
+       ===================================================== -->
+  <div id="researcher-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="researcher-modal-title">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">Base de Datos Local (localStorage)</span>
+          <h2 id="researcher-modal-title">Panel de Investigador</h2>
+        </div>
+        <button type="button" id="btn-close-researcher" class="btn-icon-close" aria-label="Cerrar panel de investigador">
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Métricas en vivo -->
+        <div id="researcher-stats" class="stats-grid"></div>
+
+        <!-- Barra de herramientas de exportación y limpieza -->
+        <div class="researcher-toolbar">
+          <div class="toolbar-group">
+            <button type="button" id="btn-export-xlsx" class="btn btn-primary btn-sm">
+              Exportar Excel (.xlsx)
+            </button>
+            <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">
+              Exportar CSV
+            </button>
+            <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">
+              Exportar JSON
+            </button>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" id="btn-clear-db" class="btn btn-danger-outline btn-sm">
+              Borrar base de datos local
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabla de participantes -->
+        <div class="table-wrapper">
+          <table class="data-table" id="researcher-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Fecha</th>
+                <th>Perfil</th>
+                <th>Diseño / Orden</th>
+                <th>Condición Abstracta</th>
+                <th>Condición Facilitadora</th>
+                <th>Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="researcher-table-body"></tbody>
+          </table>
+          <div id="researcher-empty-state" class="empty-state hidden">
+            Aún no hay participantes registrados. Complete al menos un bloque experimental para visualizar resultados y estadísticas.
+          </div>
+        </div>
+
+        <!-- Panel expandible de detalle de un participante -->
+        <div id="participant-detail-drawer" class="detail-drawer hidden" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL DE CONFIRMACIÓN GENÉRICO (para borrado o 0 tarjetas)
+       ===================================================== -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-window modal-sm">
+      <div class="modal-header">
+        <h3 id="confirm-modal-title">Confirmar acción</h3>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" class="confirm-message"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-secondary btn-sm">Cancelar</button>
+        <button type="button" id="btn-confirm-accept" class="btn btn-primary btn-sm">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts modulares clásicos (100% compatibles con apertura directa file:// sin servidor) -->
+  <script src="js/svg.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/excel.js"></script>
+  <script src="js/researcher.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
