@@ -586,6 +586,17 @@
     WasonApp.Storage.upsertRecord(state.session);
     WasonApp.ResearcherPanel.updateHeaderCount();
 
+    // Sincronización automática en segundo plano si hay Google Sheets activo
+    if (WasonApp.Cloud && WasonApp.Cloud.getActiveConfig().scriptUrl) {
+      state.session.cloudSync = { status: "pending" };
+      WasonApp.Storage.upsertRecord(state.session);
+      WasonApp.Cloud.syncRecord(state.session).then(function () {
+        if (state.currentView === "complete") {
+          renderCompleteCloudStatus();
+        }
+      });
+    }
+
     enterFeedbackPhase();
   }
 
@@ -718,6 +729,44 @@
      PANTALLA FINAL
      ========================================================================= */
 
+  function renderCompleteCloudStatus() {
+    const box = document.getElementById("complete-cloud-status");
+    if (!box || !WasonApp.Cloud || !state.session) return;
+
+    const active = WasonApp.Cloud.getActiveConfig();
+    if (!active.scriptUrl) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+
+    const sync = state.session.cloudSync;
+    box.classList.remove("hidden");
+
+    if (sync && sync.status === "synced") {
+      box.className = "inline-notice is-success";
+      box.innerHTML = `<span>✓ Resultados enviados y guardados correctamente en Google Sheets.</span>`;
+    } else if (sync && sync.status === "error") {
+      box.className = "inline-notice is-warning";
+      box.innerHTML = `
+        <span>No se pudo enviar a Google Sheets (${escapeHtml(sync.error || "sin conexión")}). Tus datos están a salvo localmente.</span>
+        <button type="button" id="btn-retry-cloud-complete" class="btn btn-secondary btn-sm">Reintentar envío</button>
+      `;
+      const retryBtn = document.getElementById("btn-retry-cloud-complete");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", async function () {
+          retryBtn.disabled = true;
+          retryBtn.textContent = "Enviando…";
+          await WasonApp.Cloud.syncRecord(state.session);
+          renderCompleteCloudStatus();
+        });
+      }
+    } else {
+      box.className = "inline-notice";
+      box.innerHTML = `<span>Enviando resultados a Google Sheets…</span>`;
+    }
+  }
+
   function enterCompletePhase() {
     const summaryEl = document.getElementById("complete-summary");
     const rec = state.session;
@@ -748,6 +797,7 @@
       )
       .join("");
 
+    renderCompleteCloudStatus();
     showView("complete");
   }
 
@@ -821,6 +871,14 @@
     document.getElementById("justification-form").addEventListener("submit", handleJustificationSubmit);
     document.getElementById("btn-next-after-feedback").addEventListener("click", handleNextAfterFeedback);
     document.getElementById("btn-new-participant").addEventListener("click", resetForNewParticipant);
+    const btnDownloadSession = document.getElementById("btn-download-session-json");
+    if (btnDownloadSession) {
+      btnDownloadSession.addEventListener("click", function () {
+        if (state.session) {
+          WasonApp.Storage.exportSingleSessionJson(state.session);
+        }
+      });
+    }
   }
 
   document.addEventListener("DOMContentLoaded", bootstrap);

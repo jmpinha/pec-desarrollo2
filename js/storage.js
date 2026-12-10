@@ -265,6 +265,97 @@
     );
   }
 
+  /**
+   * Exporta una única sesión de participante en JSON (Opción 3: entrega manual).
+   * @param {Object} sessionRecord
+   */
+  function exportSingleSessionJson(sessionRecord) {
+    if (!sessionRecord) return;
+    const safeId = (sessionRecord.participantId || "sesion").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const stamp = new Date().toISOString().slice(0, 10);
+    const payload = {
+      protocol: "Tarea de Selección de Wason — UNED (Psicología del Desarrollo II)",
+      exportedAt: new Date().toISOString(),
+      totalParticipants: 1,
+      records: [sessionRecord]
+    };
+    triggerDownload(
+      `wason_sesion_${safeId}_${stamp}.json`,
+      JSON.stringify(payload, null, 2),
+      "application/json;charset=utf-8;"
+    );
+  }
+
+  /**
+   * Importa y combina registros desde un texto JSON (exportación completa,
+   * archivo de sesión individual o array de registros), evitando duplicados por sessionUuid.
+   * @param {string} jsonText
+   * @returns {{ ok: boolean, added: number, updated: number, skipped: number, error?: string }}
+   */
+  function importRecordsFromJson(jsonText) {
+    try {
+      const parsed = JSON.parse(jsonText);
+      let incoming = [];
+
+      if (Array.isArray(parsed)) {
+        incoming = parsed;
+      } else if (parsed && Array.isArray(parsed.records)) {
+        incoming = parsed.records;
+      } else if (parsed && parsed.sessionUuid && parsed.participantId) {
+        incoming = [parsed];
+      } else {
+        return {
+          ok: false,
+          added: 0,
+          updated: 0,
+          skipped: 0,
+          error: "El archivo JSON no tiene un formato válido de registros de Wason."
+        };
+      }
+
+      const existing = getRecords();
+      const byUuid = new Map();
+      existing.forEach((r, idx) => byUuid.set(r.sessionUuid, idx));
+
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+
+      incoming.forEach((item) => {
+        if (!item || typeof item !== "object" || !item.sessionUuid || !item.participantId) {
+          skipped++;
+          return;
+        }
+        if (byUuid.has(item.sessionUuid)) {
+          const idx = byUuid.get(item.sessionUuid);
+          const prevBlocks = existing[idx].blocks ? Object.keys(existing[idx].blocks).length : 0;
+          const nextBlocks = item.blocks ? Object.keys(item.blocks).length : 0;
+          if (nextBlocks >= prevBlocks) {
+            existing[idx] = item;
+            updated++;
+          } else {
+            skipped++;
+          }
+        } else {
+          byUuid.set(item.sessionUuid, existing.length);
+          existing.push(item);
+          added++;
+        }
+      });
+
+      saveRecords(existing);
+      return { ok: true, added, updated, skipped };
+    } catch (_err) {
+      return {
+        ok: false,
+        added: 0,
+        updated: 0,
+        skipped: 0,
+        error: "No se pudo leer el archivo JSON. Comprueba que no esté dañado."
+      };
+    }
+  }
+
   WasonApp.Storage = {
     getRecords,
     upsertRecord,
@@ -273,6 +364,8 @@
     peekNextCounterbalancedOrder,
     advanceCounterbalanceIndex,
     exportCsv,
-    exportJson
+    exportJson,
+    exportSingleSessionJson,
+    importRecordsFromJson
   };
 })(window);

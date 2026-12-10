@@ -415,12 +415,16 @@
         </p>
 
         <div id="complete-summary" class="complete-summary"></div>
+        <div id="complete-cloud-status" class="inline-notice hidden" aria-live="polite"></div>
 
         <div class="form-actions centered-actions">
           <button type="button" id="btn-new-participant" class="btn btn-primary btn-lg">
             Evaluar nuevo participante
           </button>
-          <button type="button" id="btn-open-researcher-from-end" class="btn btn-secondary btn-lg">
+          <button type="button" id="btn-download-session-json" class="btn btn-secondary btn-lg">
+            Descargar copia de mi sesión (.json)
+          </button>
+          <button type="button" id="btn-open-researcher-from-end" class="btn btn-ghost btn-lg">
             Abrir Panel de Investigador
           </button>
         </div>
@@ -435,7 +439,7 @@
     <div class="modal-window">
       <div class="modal-header">
         <div>
-          <span class="eyebrow">Base de Datos Local (localStorage)</span>
+          <span class="eyebrow">Base de Datos Local y Nube</span>
           <h2 id="researcher-modal-title">Panel de Investigador</h2>
         </div>
         <button type="button" id="btn-close-researcher" class="btn-icon-close" aria-label="Cerrar panel de investigador">
@@ -443,53 +447,158 @@
         </button>
       </div>
 
+      <!-- Pestañas del Panel de Investigador -->
+      <div class="modal-tabs" role="tablist" aria-label="Secciones del panel de investigador">
+        <button type="button" class="modal-tab is-active" role="tab" aria-selected="true" data-tab="results" id="tab-btn-results">
+          Resultados y Exportación
+        </button>
+        <button type="button" class="modal-tab" role="tab" aria-selected="false" data-tab="cloud" id="tab-btn-cloud">
+          <span id="cloud-tab-dot" class="cloud-dot" aria-hidden="true"></span>
+          <span>Conectar Google Sheets</span>
+        </button>
+      </div>
+
       <div class="modal-body">
-        <!-- Métricas en vivo -->
-        <div id="researcher-stats" class="stats-grid"></div>
+        <!-- PESTAÑA 1: RESULTADOS, IMPORTACIÓN Y EXPORTACIÓN -->
+        <div id="tab-panel-results" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-results">
+          <!-- Métricas en vivo -->
+          <div id="researcher-stats" class="stats-grid"></div>
 
-        <!-- Barra de herramientas de exportación y limpieza -->
-        <div class="researcher-toolbar">
-          <div class="toolbar-group">
-            <button type="button" id="btn-export-xlsx" class="btn btn-primary btn-sm">
-              Exportar Excel (.xlsx)
-            </button>
-            <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">
-              Exportar CSV
-            </button>
-            <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">
-              Exportar JSON
-            </button>
+          <!-- Notificaciones de importación / sincronización -->
+          <div id="researcher-feedback-banner" class="inline-notice hidden" aria-live="polite"></div>
+
+          <!-- Barra de herramientas de exportación, importación y limpieza -->
+          <div class="researcher-toolbar">
+            <div class="toolbar-group">
+              <button type="button" id="btn-export-xlsx" class="btn btn-primary btn-sm">
+                Exportar Excel (.xlsx)
+              </button>
+              <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">
+                Exportar CSV
+              </button>
+              <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">
+                Exportar JSON
+              </button>
+              <button type="button" id="btn-import-json" class="btn btn-secondary btn-sm">
+                Importar JSON
+              </button>
+              <input type="file" id="input-import-json" accept=".json,application/json" multiple class="hidden" />
+              <button type="button" id="btn-sync-pending" class="btn btn-ghost btn-sm hidden">
+                Sincronizar pendientes
+              </button>
+            </div>
+            <div class="toolbar-group">
+              <button type="button" id="btn-clear-db" class="btn btn-danger-outline btn-sm">
+                Borrar base de datos local
+              </button>
+            </div>
           </div>
-          <div class="toolbar-group">
-            <button type="button" id="btn-clear-db" class="btn btn-danger-outline btn-sm">
-              Borrar base de datos local
-            </button>
+
+          <!-- Tabla de participantes -->
+          <div class="table-wrapper">
+            <table class="data-table" id="researcher-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Fecha</th>
+                  <th>Perfil</th>
+                  <th>Diseño / Orden</th>
+                  <th>Condición Abstracta</th>
+                  <th>Condición Facilitadora</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody id="researcher-table-body"></tbody>
+            </table>
+            <div id="researcher-empty-state" class="empty-state hidden">
+              Aún no hay participantes registrados. Complete al menos un bloque experimental o importe archivos JSON para visualizar resultados y estadísticas.
+            </div>
           </div>
+
+          <!-- Panel expandible de detalle de un participante -->
+          <div id="participant-detail-drawer" class="detail-drawer hidden" aria-live="polite"></div>
         </div>
 
-        <!-- Tabla de participantes -->
-        <div class="table-wrapper">
-          <table class="data-table" id="researcher-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Fecha</th>
-                <th>Perfil</th>
-                <th>Diseño / Orden</th>
-                <th>Condición Abstracta</th>
-                <th>Condición Facilitadora</th>
-                <th>Detalle</th>
-              </tr>
-            </thead>
-            <tbody id="researcher-table-body"></tbody>
-          </table>
-          <div id="researcher-empty-state" class="empty-state hidden">
-            Aún no hay participantes registrados. Complete al menos un bloque experimental para visualizar resultados y estadísticas.
+        <!-- PESTAÑA 2: CONECTAR TU PROPIO GOOGLE SHEETS (OPCIÓN 1) -->
+        <div id="tab-panel-cloud" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-cloud">
+          <div id="cloud-status-card" class="cloud-status-box"></div>
+
+          <div class="cloud-grid">
+            <div class="cloud-card">
+              <h3 class="cloud-card-title">1. Configura tu enlace de Google Apps Script</h3>
+              <p class="panel-lead-sm" style="margin-bottom:0.9rem;">
+                Cada investigador puede conectar <strong>su propia hoja de Google Sheets</strong>. Al guardar la URL,
+                se generará un enlace personalizado para enviar a tus participantes y recibir sus resultados en tiempo real.
+              </p>
+
+              <div class="form-field" style="margin-bottom:0.85rem;">
+                <label for="input-cloud-script-url">URL de la aplicación web de Apps Script (<code>/exec</code>)</label>
+                <input
+                  type="url"
+                  id="input-cloud-script-url"
+                  placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field" style="margin-bottom:0.95rem;">
+                <label for="input-cloud-researcher-tag">Etiqueta de investigador / grupo (opcional)</label>
+                <input
+                  type="text"
+                  id="input-cloud-researcher-tag"
+                  maxlength="40"
+                  placeholder="Ej. María - PEC UNED 2026"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="toolbar-group">
+                <button type="button" id="btn-save-cloud" class="btn btn-primary btn-sm">
+                  Guardar conexión
+                </button>
+                <button type="button" id="btn-test-cloud" class="btn btn-secondary btn-sm">
+                  Probar conexión (enviar fila de prueba)
+                </button>
+                <button type="button" id="btn-clear-cloud" class="btn btn-danger-outline btn-sm">
+                  Desconectar
+                </button>
+              </div>
+
+              <div id="cloud-config-feedback" class="inline-notice hidden" style="margin-top:0.85rem;" aria-live="polite"></div>
+
+              <!-- Enlace compartible generado automáticamente -->
+              <div id="cloud-share-box" class="share-box hidden">
+                <label for="input-shareable-link" class="share-box-label">
+                  Enlace personalizado para compartir con tus participantes:
+                </label>
+                <div class="share-link-row">
+                  <input type="text" id="input-shareable-link" readonly />
+                  <button type="button" id="btn-copy-share-link" class="btn btn-primary btn-sm">
+                    Copiar enlace
+                  </button>
+                </div>
+                <small id="share-link-note" class="field-hint"></small>
+              </div>
+            </div>
+
+            <div class="cloud-card">
+              <div class="cloud-card-header-row">
+                <h3 class="cloud-card-title">2. Guía rápida (2 minutos) y código listo</h3>
+                <button type="button" id="btn-copy-apps-script" class="btn btn-secondary btn-sm">
+                  Copiar código Apps Script
+                </button>
+              </div>
+              <ol class="cloud-steps">
+                <li>Crea o abre tu hoja de <strong>Google Sheets</strong>.</li>
+                <li>Ve a <strong>Extensiones → Apps Script</strong>, borra el contenido y pega el código de abajo.</li>
+                <li>Pulsa <strong>Implementar → Nueva implementación → Aplicación web</strong>.</li>
+                <li>En <em>Ejecutar como</em> elige <strong>Yo</strong> y en <em>Quién tiene acceso</em> elige <strong>Cualquier persona</strong>.</li>
+                <li>Copia la URL generada (termina en <code>/exec</code>), pégala a la izquierda y pulsa <strong>Probar conexión</strong>.</li>
+              </ol>
+              <pre id="apps-script-code-box" class="code-box"><code></code></pre>
+            </div>
           </div>
         </div>
-
-        <!-- Panel expandible de detalle de un participante -->
-        <div id="participant-detail-drawer" class="detail-drawer hidden" aria-live="polite"></div>
       </div>
     </div>
   </div>
@@ -517,6 +626,7 @@
   <script src="js/config.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/excel.js"></script>
+  <script src="js/cloud.js"></script>
   <script src="js/researcher.js"></script>
   <script src="js/app.js"></script>
 </body>
