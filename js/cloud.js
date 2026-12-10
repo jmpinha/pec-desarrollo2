@@ -225,32 +225,42 @@ function doPost(e) {
      Validación y gestión de configuración local + por enlace URL
      ========================================================================= */
 
+  function sanitizeUrl(url) {
+    return String(url || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+  }
+
   /**
    * Valida si una URL es un endpoint válido de Google Apps Script Web App.
+   * Acepta cuentas personales (/macros/s/.../exec), multi-cuenta (/macros/u/0/s/.../exec)
+   * y cuentas educativas/Workspace (/a/macros/dominio/s/.../exec).
    * @param {string} url
-   * @returns {{ valid: boolean, reason?: string, isRawSheet?: boolean }}
+   * @returns {{ valid: boolean, normalizedUrl?: string, reason?: string, isRawSheet?: boolean }}
    */
   function validateScriptUrl(url) {
-    const trimmed = (url || "").trim();
-    if (!trimmed) {
+    const cleaned = sanitizeUrl(url);
+    if (!cleaned) {
       return { valid: false, reason: "Introduce la URL de tu aplicación web de Google Apps Script." };
     }
-    if (/docs\.google\.com\/spreadsheets/i.test(trimmed)) {
+    if (/docs\.google\.com\/spreadsheets/i.test(cleaned)) {
       return {
         valid: false,
         isRawSheet: true,
         reason:
-          "Has pegado el enlace directo de la hoja de Google Sheets. Para escribir datos desde la web debes desplegar el Apps Script (Extensiones → Apps Script → Implementar → Aplicación web) y pegar aquí la URL que empieza por https://script.google.com/macros/s/… y termina en /exec."
+          "Has pegado el enlace directo de la hoja de Google Sheets. Para escribir datos desde la web debes desplegar el Apps Script (Extensiones → Apps Script → Implementar → Aplicación web) y pegar aquí la URL que empieza por https://script.google.com/… y termina en /exec."
       };
     }
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(\?.*)?$/i.test(trimmed)) {
+    if (
+      !/^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+\/|macros\/(?:u\/\d+\/)?)s\/[^/]+\/exec\/?(\?.*)?$/i.test(
+        cleaned
+      )
+    ) {
       return {
         valid: false,
         reason:
           "La URL debe ser una aplicación web publicada de Google Apps Script (formato: https://script.google.com/macros/s/.../exec)."
       };
     }
-    return { valid: true };
+    return { valid: true, normalizedUrl: cleaned };
   }
 
   /**
@@ -279,7 +289,7 @@ function doPost(e) {
     global.localStorage.setItem(
       CLOUD_CONFIG_KEY,
       JSON.stringify({
-        scriptUrl: (cfg.scriptUrl || "").trim(),
+        scriptUrl: sanitizeUrl(cfg.scriptUrl),
         researcherTag: (cfg.researcherTag || "").trim()
       })
     );
@@ -388,7 +398,7 @@ function doPost(e) {
     }
 
     try {
-      const response = await fetch(scriptUrl, {
+      const response = await fetch(check.normalizedUrl || scriptUrl, {
         method: "POST",
         headers: {
           "Content-Type": "text/plain;charset=utf-8"
@@ -411,6 +421,14 @@ function doPost(e) {
 
       if (parsed && parsed.error) {
         return { ok: false, error: parsed.error };
+      }
+
+      if (/doPost/i.test(text)) {
+        return {
+          ok: false,
+          error:
+            "Google Apps Script responde «Función de script no encontrada: doPost». Pega y guarda (Ctrl+S) el código completo en Apps Script y crea una Nueva implementación (o actualiza a una Nueva versión)."
+        };
       }
 
       return {
