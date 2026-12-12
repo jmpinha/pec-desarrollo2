@@ -480,6 +480,55 @@ h2 {
 }
 
 /* ==========================================================================
+   Introducción inicial del experimento
+   ========================================================================== */
+
+.study-intro {
+  margin-bottom: 1.45rem;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.study-intro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.study-intro-card {
+  background: var(--bg-section);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.05rem;
+}
+
+.study-intro-card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.study-intro-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.study-privacy-note {
+  margin: 0;
+  padding: 0.72rem 0.95rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+/* ==========================================================================
    Formularios y configuración
    ========================================================================== */
 
@@ -1801,7 +1850,8 @@ textarea:focus {
 
   .form-grid,
   .design-grid,
-  .justification-grid {
+  .justification-grid,
+  .study-intro-grid {
     grid-template-columns: 1fr;
   }
 

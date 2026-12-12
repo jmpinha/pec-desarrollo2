@@ -959,7 +959,7 @@
             setCompleteExportStatus(`✓ Archivo Excel (${res.filename}) compartido correctamente.`, "success");
           } else if (res.method === "downloaded") {
             setCompleteExportStatus(
-              `✓ Archivo Excel (${res.filename}) descargado. Ya puedes enviarlo por WhatsApp o correo.`,
+              `✓ Archivo Excel (${res.filename}) descargado. Envíalo por WhatsApp o correo al alumno o alumna que te pasó este enlace.`,
               "success"
             );
           } else {
