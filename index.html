@@ -88,10 +88,10 @@
     <section id="view-setup" class="view-section active" aria-labelledby="setup-heading">
       <div class="card-panel setup-panel">
         <div class="panel-header">
-          <span class="eyebrow">Registro de Participante y Diseño</span>
-          <h2 id="setup-heading">Configuración del Experimento</h2>
+          <span class="eyebrow">Registro de Participante</span>
+          <h2 id="setup-heading">Datos del Participante</h2>
           <p class="panel-lead">
-            Complete los datos sociodemográficos del participante y seleccione el diseño experimental antes de comenzar.
+            Complete los datos sociodemográficos antes de comenzar. El diseño experimental y el contrabalanceo se asignan automáticamente.
             Una vez iniciada la prueba, no será posible retroceder a fases anteriores.
           </p>
         </div>
@@ -99,7 +99,7 @@
         <form id="setup-form" novalidate>
           <!-- Sección A: Datos Sociodemográficos -->
           <fieldset class="form-section">
-            <legend class="form-section-title">1. Datos sociodemográficos</legend>
+            <legend class="form-section-title">Datos sociodemográficos</legend>
             <div class="form-grid">
               <div class="form-field">
                 <label for="input-participant-id">Código / ID del participante <span class="req">*</span></label>
@@ -151,89 +151,6 @@
                   <option value="Máster / Doctorado">Máster / Doctorado</option>
                   <option value="Otro">Otro</option>
                 </select>
-              </div>
-            </div>
-          </fieldset>
-
-          <!-- Sección B: Diseño Experimental -->
-          <fieldset class="form-section">
-            <legend class="form-section-title">2. Diseño experimental (solo configurable antes de empezar)</legend>
-
-            <div class="design-grid" role="radiogroup" aria-label="Diseño experimental">
-              <label class="design-option">
-                <input type="radio" name="designMode" value="auto_counterbalanced" checked />
-                <div class="design-card">
-                  <div class="design-card-top">
-                    <span class="design-title">Automático (Contrabalanceado)</span>
-                    <span class="badge badge-accent">Recomendado</span>
-                  </div>
-                  <p class="design-desc">
-                    Alterna automáticamente el orden intra-grupo entre sujetos consecutivos.
-                  </p>
-                  <p class="design-next" id="counterbalance-preview">Próximo orden: Abstracta → Facilitadora</p>
-                </div>
-              </label>
-
-              <label class="design-option">
-                <input type="radio" name="designMode" value="intra_A" />
-                <div class="design-card">
-                  <div class="design-card-top">
-                    <span class="design-title">Intra-grupo (Orden A)</span>
-                  </div>
-                  <p class="design-desc">
-                    Abstracta → Facilitadora. El participante realiza ambas tareas en este orden.
-                  </p>
-                </div>
-              </label>
-
-              <label class="design-option">
-                <input type="radio" name="designMode" value="intra_B" />
-                <div class="design-card">
-                  <div class="design-card-top">
-                    <span class="design-title">Intra-grupo (Orden B)</span>
-                  </div>
-                  <p class="design-desc">
-                    Facilitadora → Abstracta. El participante realiza ambas tareas en orden inverso.
-                  </p>
-                </div>
-              </label>
-
-              <label class="design-option">
-                <input type="radio" name="designMode" value="inter_abstract" />
-                <div class="design-card">
-                  <div class="design-card-top">
-                    <span class="design-title">Inter-grupo: Solo Abstracta</span>
-                  </div>
-                  <p class="design-desc">
-                    Únicamente la condición de letras y números (E, D, 4, 7).
-                  </p>
-                </div>
-              </label>
-
-              <label class="design-option">
-                <input type="radio" name="designMode" value="inter_facilitative" />
-                <div class="design-card">
-                  <div class="design-card-top">
-                    <span class="design-title">Inter-grupo: Solo Facilitadora</span>
-                  </div>
-                  <p class="design-desc">
-                    Únicamente la condición de transporte y edad del conductor.
-                  </p>
-                </div>
-              </label>
-            </div>
-
-            <div class="card-order-row">
-              <span class="card-order-label">Orden de presentación de las 4 tarjetas:</span>
-              <div class="segmented-control" role="radiogroup" aria-label="Orden de presentación de tarjetas">
-                <label class="segmented-option">
-                  <input type="radio" name="cardOrderMode" value="fixed" checked />
-                  <span>Fijo (estándar: p, no-p, q, no-q)</span>
-                </label>
-                <label class="segmented-option">
-                  <input type="radio" name="cardOrderMode" value="random" />
-                  <span>Aleatorizado</span>
-                </label>
               </div>
             </div>
           </fieldset>
@@ -294,11 +211,11 @@
         </div>
 
         <div class="selection-instructions">
-          <h2 id="sel-heading" class="section-subtitle">¿Qué tarjeta o tarjetas es imprescindible levantar?</h2>
+          <h2 id="sel-heading" class="section-subtitle">¿Qué 2 tarjetas es imprescindible levantar?</h2>
           <p class="panel-lead-sm">
-            Observe las 4 tarjetas siguientes. Haga clic sobre aquellas que considere <strong>estrictamente necesarias</strong>
-            levantar para comprobar si la regla anterior se cumple o es falsa. En esta fase las tarjetas
-            <strong>no se darán la vuelta</strong>; solo quedarán marcadas como seleccionadas.
+            Observe las 4 tarjetas siguientes. Haga clic sobre las <strong>2 tarjetas</strong> que considere <strong>estrictamente necesarias</strong>
+            levantar para comprobar si la regla anterior se cumple o es falsa.
+            En esta fase las tarjetas <strong>no se darán la vuelta</strong>; solo quedarán marcadas como seleccionadas.
           </p>
         </div>
 
@@ -306,9 +223,9 @@
 
         <div class="selection-footer">
           <div class="selection-counter" id="selection-counter" aria-live="polite">
-            0 tarjetas seleccionadas
+            0 de 2 tarjetas seleccionadas (elige 2 tarjetas para continuar)
           </div>
-          <button type="button" id="btn-confirm-selection" class="btn btn-primary btn-lg">
+          <button type="button" id="btn-confirm-selection" class="btn btn-primary btn-lg" disabled>
             <span>Confirmar selección</span>
             <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
               <path d="M20 6L9 17l-5-5" />
@@ -329,11 +246,11 @@
         </div>
 
         <div class="panel-header">
-          <span class="eyebrow">Entrevista Dirigida (Opcional)</span>
+          <span class="eyebrow">Entrevista Dirigida</span>
           <h2 id="just-heading">Justificación de las elecciones</h2>
           <p class="panel-lead-sm">
-            Si lo desea, explique brevemente por qué decidió <strong>levantar</strong> o <strong>no levantar</strong> cada una de las
-            cuatro tarjetas, pensando en lo que podría aparecer en su cara oculta. Este paso es opcional y puede avanzar directamente.
+            Explique brevemente por qué decidió <strong>levantar</strong> las tarjetas que ha seleccionado (obligatorio).
+            Si lo desea, también puede explicar por qué descartó las demás (opcional).
           </p>
         </div>
 
@@ -370,9 +287,9 @@
         <div class="feedback-header-row">
           <div>
             <span class="eyebrow">Cierre Pedagógico y Comprobación</span>
-            <h2 id="fb-heading">Voltee las tarjetas para comprobar su cara oculta</h2>
+            <h2 id="fb-heading">Comprobación de las tarjetas</h2>
             <p class="panel-lead-sm">
-              Haga clic en cada tarjeta para darle la vuelta y comprobar si cumple o contradice la regla condicional.
+              Las tarjetas que elegiste se voltean automáticamente para mostrar qué había detrás. También puedes hacer clic en cualquier tarjeta para girarla.
             </p>
           </div>
           <button type="button" id="btn-flip-all-feedback" class="btn btn-secondary btn-sm">
@@ -511,6 +428,47 @@
 
         <!-- Panel expandible de detalle de un participante -->
         <div id="participant-detail-drawer" class="detail-drawer hidden" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL DE REGLA CONDICIONAL A COMPROBAR (antes de elegir)
+       ===================================================== -->
+  <div
+    id="rule-modal"
+    class="modal-backdrop hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="rule-modal-title"
+    aria-describedby="rule-modal-quote rule-modal-instructions"
+  >
+    <div class="modal-window modal-sm rule-modal-window">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">Antes de empezar</span>
+          <h3 id="rule-modal-title">Comprueba si esta regla es verdad o mentira</h3>
+        </div>
+      </div>
+      <div class="modal-body">
+        <blockquote id="rule-modal-quote" class="rule-modal-quote"></blockquote>
+        <div id="rule-modal-instructions" class="rule-modal-steps">
+          <p class="rule-modal-note">
+            1. Verás <strong>4 tarjetas</strong> sobre la mesa (cada una tiene algo distinto por detrás).
+          </p>
+          <p class="rule-modal-note">
+            2. Toca las <strong>2 tarjetas que necesites levantar</strong> para saber seguro si la regla se cumple o es falsa.
+          </p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-rule-modal-accept" class="btn btn-primary btn-lg rule-modal-accept-btn">
+          <span>Aceptar y ver las tarjetas</span>
+          <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="M13 5l7 7-7 7" />
+          </svg>
+        </button>
       </div>
     </div>
   </div>

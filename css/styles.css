@@ -712,7 +712,9 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  padding: 0.65rem 1.15rem;
   font-family: inherit;
+  font-size: 0.92rem;
   font-weight: 600;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -941,6 +943,16 @@ textarea:focus {
   cursor: default;
 }
 
+.wason-card.is-limit-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.wason-card.is-limit-disabled:hover .wason-card-front {
+  border-color: var(--border);
+  box-shadow: var(--shadow-card);
+}
+
 .wason-card.is-flipped {
   transform: rotateY(180deg);
 }
@@ -1115,13 +1127,15 @@ textarea:focus {
   border-radius: 999px;
 }
 
-.card-verdict-pill.required {
+.card-verdict-pill.required,
+.card-verdict-pill.is-correct {
   background: var(--success-bg);
   color: var(--success);
   border: 1px solid var(--success-border);
 }
 
-.card-verdict-pill.falsifier {
+.card-verdict-pill.falsifier,
+.card-verdict-pill.is-incorrect {
   background: var(--danger-bg);
   color: var(--danger);
   border: 1px solid var(--danger-border);
@@ -1201,6 +1215,16 @@ textarea:focus {
   font-size: 0.9rem;
 }
 
+.justification-item.is-invalid {
+  border-color: var(--danger-border);
+  border-left: 4px solid var(--danger);
+  background: var(--danger-bg);
+}
+
+.justification-item.is-invalid textarea {
+  border-color: var(--danger);
+}
+
 /* ==========================================================================
    Fase 5: Retroalimentación pedagógica
    ========================================================================== */
@@ -1254,6 +1278,62 @@ textarea:focus {
   border: 1px solid var(--warning-border);
 }
 
+.feedback-callout {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  padding: 0.95rem 1.1rem;
+  margin-bottom: 1rem;
+}
+
+.feedback-callout.is-correct {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+
+.feedback-callout.is-incorrect {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+}
+
+.feedback-callout-text {
+  margin: 0 0 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.feedback-callout-tip {
+  margin: 0;
+  font-size: 0.89rem;
+  color: var(--text-secondary);
+}
+
+.explanation-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  margin-left: auto;
+}
+
+.explanation-status.is-correct {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+
+.explanation-status.is-incorrect {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+}
+
+.explanation-status.is-neutral {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+
 .feedback-explanation-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1284,12 +1364,14 @@ textarea:focus {
   color: var(--text-secondary);
 }
 
-.explanation-box.is-key {
+.explanation-box.is-key,
+.explanation-box.is-correct {
   border-color: var(--success-border);
   background: var(--success-bg);
 }
 
-.explanation-box.is-falsifier {
+.explanation-box.is-falsifier,
+.explanation-box.is-incorrect {
   border-color: var(--danger-border);
   background: var(--danger-bg);
 }
@@ -1384,6 +1466,57 @@ textarea:focus {
 
 .modal-sm {
   max-width: 460px;
+}
+
+.rule-modal-window {
+  max-width: 540px;
+}
+
+.rule-modal-window .modal-header h3 {
+  font-size: 1.22rem;
+  line-height: 1.3;
+}
+
+.rule-modal-quote {
+  margin: 0 0 1.15rem;
+  padding: 1.2rem 1.35rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-rule);
+  color: #ffffff;
+  font-size: 1.18rem;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: 0 10px 24px rgba(30, 58, 138, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.rule-modal-steps {
+  display: grid;
+  gap: 0.7rem;
+  background: var(--bg-section);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.1rem;
+}
+
+.rule-modal-note {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--text-primary);
+  line-height: 1.55;
+}
+
+.rule-modal-window .modal-footer {
+  padding: 1.1rem 1.5rem 1.35rem;
+  justify-content: center;
+}
+
+.rule-modal-accept-btn {
+  width: 100%;
+  min-height: 52px;
+  font-size: 1.05rem;
+  padding: 0.95rem 1.5rem;
 }
 
 .modal-header {

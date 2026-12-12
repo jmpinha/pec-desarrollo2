@@ -21,7 +21,8 @@
     selectedRoles: new Set(),
     selectionStartMs: 0,
     currentReactionTimeMs: 0,
-    exampleFlippedOnce: false
+    exampleFlippedOnce: false,
+    feedbackFlipTimers: []
   };
 
   /* =========================================================================
@@ -158,6 +159,42 @@
   }
 
   /* =========================================================================
+     Modal de Regla Condicional (obligatorio pulsar Aceptar antes de elegir)
+     ========================================================================= */
+
+  let activeRuleAcceptCallback = null;
+
+  function openRuleModal(ruleText, onAccept) {
+    const modal = document.getElementById("rule-modal");
+    const quoteEl = document.getElementById("rule-modal-quote");
+    const acceptBtn = document.getElementById("btn-rule-modal-accept");
+    if (!modal || !quoteEl || !acceptBtn) {
+      if (typeof onAccept === "function") onAccept();
+      return;
+    }
+
+    quoteEl.textContent = `«${ruleText}»`;
+    activeRuleAcceptCallback = onAccept || null;
+    modal.classList.remove("hidden");
+    acceptBtn.focus();
+  }
+
+  function closeRuleModal() {
+    const modal = document.getElementById("rule-modal");
+    if (modal) modal.classList.add("hidden");
+    const cb = activeRuleAcceptCallback;
+    activeRuleAcceptCallback = null;
+    if (typeof cb === "function") cb();
+  }
+
+  function initRuleModal() {
+    const acceptBtn = document.getElementById("btn-rule-modal-accept");
+    if (acceptBtn) {
+      acceptBtn.addEventListener("click", closeRuleModal);
+    }
+  }
+
+  /* =========================================================================
      Navegación unidireccional entre vistas y barra de progreso
      ========================================================================= */
 
@@ -224,14 +261,8 @@
 
   function refreshSetupDefaults() {
     const idInput = document.getElementById("input-participant-id");
-    const previewEl = document.getElementById("counterbalance-preview");
-
     if (idInput) {
       idInput.value = WasonApp.Storage.getNextParticipantId();
-    }
-    if (previewEl) {
-      const nextOrder = WasonApp.Storage.peekNextCounterbalancedOrder();
-      previewEl.textContent = `Próximo orden automático: ${nextOrder.label} (Orden ${nextOrder.orderCode})`;
     }
   }
 
@@ -283,8 +314,8 @@
     const age = parseInt(ageRaw, 10);
     const sex = document.getElementById("input-sex").value;
     const education = document.getElementById("input-education").value;
-    const designMode = document.querySelector('input[name="designMode"]:checked').value;
-    const cardOrderMode = document.querySelector('input[name="cardOrderMode"]:checked').value;
+    const designMode = "auto_counterbalanced";
+    const cardOrderMode = "fixed";
 
     // Validación rigurosa de campos obligatorios
     const errors = [];
@@ -330,16 +361,21 @@
 
   function enterFamiliarizationPhase() {
     const cond = WasonApp.CONDITIONS[state.currentConditionId];
+    const isOptionalTutorial = state.currentBlockIndex > 0;
     state.exampleFlippedOnce = false;
 
-    document.getElementById("fam-eyebrow").textContent = `Fase de Familiarización · ${cond.name}`;
+    document.getElementById("fam-eyebrow").textContent = isOptionalTutorial
+      ? `Fase de Familiarización (Opcional) · ${cond.name}`
+      : `Fase de Familiarización · ${cond.name}`;
     document.getElementById("fam-instruction").textContent = cond.example.instruction;
 
     const btnContinue = document.getElementById("btn-continue-to-test");
     const statusEl = document.getElementById("fam-flip-status");
-    btnContinue.disabled = true;
-    statusEl.textContent = "Haga clic sobre la tarjeta de ejemplo para voltearla y observar ambas caras.";
-    statusEl.classList.remove("is-ready");
+    btnContinue.disabled = !isOptionalTutorial;
+    statusEl.textContent = isOptionalTutorial
+      ? "Opcional: puede voltear la tarjeta de ejemplo para ver ambas caras de este bloque o continuar directamente a la prueba."
+      : "Haga clic sobre la tarjeta de ejemplo para voltearla y observar ambas caras.";
+    statusEl.classList.toggle("is-ready", isOptionalTutorial);
 
     const mount = document.getElementById("example-card-mount");
     mount.innerHTML = "";
@@ -377,6 +413,8 @@
      FASE 3: SELECCIÓN EXPERIMENTAL DE TARJETAS
      ========================================================================= */
 
+  const MAX_SELECTED_CARDS = 2;
+
   function enterSelectionPhase() {
     const cond = WasonApp.CONDITIONS[state.currentConditionId];
     state.selectedRoles = new Set();
@@ -399,7 +437,7 @@
       const scene = document.createElement("div");
       scene.className = "wason-card-scene";
 
-      // REGLA CRÍTICA: En esta fase la tarjeta NO se voltea; solo se selecciona/deselecciona
+      // REGLA CRÍTICA: En esta fase la tarjeta NO se voltea; solo se selecciona/deselecciona (máximo 2)
       const cardEl = createWasonCardElement({
         front: cardDef.front,
         back: null,
@@ -407,13 +445,14 @@
         isSelected: false,
         ariaLabel: `Tarjeta ${cardDef.front.label}. Pulse para seleccionar o deseleccionar.`
       });
+      cardEl.setAttribute("data-role", cardDef.role);
 
       cardEl.addEventListener("click", function () {
         if (state.selectedRoles.has(cardDef.role)) {
           state.selectedRoles.delete(cardDef.role);
           cardEl.classList.remove("is-selected");
           cardEl.setAttribute("aria-pressed", "false");
-        } else {
+        } else if (state.selectedRoles.size < MAX_SELECTED_CARDS) {
           state.selectedRoles.add(cardDef.role);
           cardEl.classList.add("is-selected");
           cardEl.setAttribute("aria-pressed", "true");
@@ -429,40 +468,46 @@
     updateSelectionCounter();
     showView("selection");
 
-    // Registrar marca temporal exacta de inicio para el Tiempo de Reacción (ms)
+    // Registrar marca temporal inicial y reiniciarla al pulsar Aceptar en el modal de la regla
     state.selectionStartMs = performance.now();
+    openRuleModal(cond.rule, function () {
+      state.selectionStartMs = performance.now();
+    });
   }
 
   function updateSelectionCounter() {
     const count = state.selectedRoles.size;
     const counterEl = document.getElementById("selection-counter");
+    const btnConfirm = document.getElementById("btn-confirm-selection");
+
     if (count === 0) {
-      counterEl.textContent = "0 tarjetas seleccionadas";
+      counterEl.textContent = `0 de ${MAX_SELECTED_CARDS} tarjetas seleccionadas (elige 2 tarjetas para continuar)`;
     } else if (count === 1) {
-      counterEl.textContent = "1 tarjeta seleccionada";
+      counterEl.textContent = `1 de ${MAX_SELECTED_CARDS} tarjetas seleccionadas (elige 1 tarjeta más)`;
     } else {
-      counterEl.textContent = `${count} tarjetas seleccionadas`;
+      counterEl.textContent = `${count} de ${MAX_SELECTED_CARDS} tarjetas seleccionadas — listo para confirmar (desmarca una si quieres cambiar)`;
     }
+
+    if (btnConfirm) {
+      btnConfirm.disabled = count < MAX_SELECTED_CARDS;
+    }
+
+    const limitReached = count >= MAX_SELECTED_CARDS;
+    document.querySelectorAll("#selection-cards-grid .wason-card").forEach((el) => {
+      const role = el.getAttribute("data-role");
+      const isSelected = state.selectedRoles.has(role);
+      const shouldDisable = limitReached && !isSelected;
+      el.classList.toggle("is-limit-disabled", shouldDisable);
+      el.disabled = shouldDisable;
+    });
   }
 
   function handleConfirmSelection() {
-    const rtMs = Math.max(0, Math.round(performance.now() - state.selectionStartMs));
-
-    if (state.selectedRoles.size === 0) {
-      openConfirmModal({
-        title: "Ninguna tarjeta seleccionada",
-        message:
-          "No ha marcado ninguna tarjeta para levantar. ¿Desea confirmar su respuesta sin seleccionar ninguna tarjeta?",
-        acceptLabel: "Sí, confirmar 0 tarjetas",
-        isDanger: false,
-        onAccept: function () {
-          state.currentReactionTimeMs = rtMs;
-          enterJustificationPhase();
-        }
-      });
+    if (state.selectedRoles.size < MAX_SELECTED_CARDS) {
       return;
     }
 
+    const rtMs = Math.max(0, Math.round(performance.now() - state.selectionStartMs));
     state.currentReactionTimeMs = rtMs;
     enterJustificationPhase();
   }
@@ -520,11 +565,14 @@
       const promptAction = isSelected
         ? "¿Por qué decidió levantar esta tarjeta y qué esperaría encontrar detrás?"
         : "¿Por qué decidió NO levantar esta tarjeta en función de lo que podría haber detrás?";
+      const reqMark = isSelected ? ' <span class="req">*</span>' : "";
+      const reqAttr = isSelected ? "required" : "";
+      const suffix = isSelected ? " (Obligatorio)" : " (Opcional)";
 
       fieldBox.innerHTML = `
         <div class="justification-item-header">
           <label class="justification-item-title" for="just-input-${escapeHtml(cardDef.role)}">
-            Tarjeta «${escapeHtml(cardDef.front.label)}»
+            Tarjeta «${escapeHtml(cardDef.front.label)}»${reqMark}
           </label>
           <span class="card-status-pill ${isSelected ? "selected" : "discarded"}">
             ${isSelected ? "Seleccionada" : "Descartada"}
@@ -533,9 +581,19 @@
         <textarea
           id="just-input-${escapeHtml(cardDef.role)}"
           data-role="${escapeHtml(cardDef.role)}"
-          placeholder="${escapeHtml(promptAction)} (Opcional)"
+          ${reqAttr}
+          placeholder="${escapeHtml(promptAction + suffix)}"
         ></textarea>
       `;
+
+      const textareaEl = fieldBox.querySelector("textarea");
+      if (textareaEl) {
+        textareaEl.addEventListener("input", function () {
+          if (textareaEl.value.trim().length > 0) {
+            fieldBox.classList.remove("is-invalid");
+          }
+        });
+      }
 
       fieldsGrid.appendChild(fieldBox);
     });
@@ -549,12 +607,37 @@
     errorBox.classList.add("hidden");
 
     const justifications = {};
+    const missingLabels = [];
+    let firstMissingTextarea = null;
 
     state.currentCardsOrder.forEach((cardDef) => {
       const textarea = document.getElementById("just-input-" + cardDef.role);
       const val = textarea ? textarea.value.trim() : "";
+      const fieldBox = textarea ? textarea.closest(".justification-item") : null;
+      const isRequired = state.selectedRoles.has(cardDef.role);
+
+      if (isRequired && !val) {
+        missingLabels.push(cardDef.front.label);
+        if (fieldBox) fieldBox.classList.add("is-invalid");
+        if (!firstMissingTextarea && textarea) firstMissingTextarea = textarea;
+      } else if (fieldBox) {
+        fieldBox.classList.remove("is-invalid");
+      }
       justifications[cardDef.role] = val;
     });
+
+    if (missingLabels.length > 0) {
+      errorBox.textContent =
+        "Por favor, explique por qué seleccionó cada tarjeta marcada antes de continuar. Falta justificar: «" +
+        missingLabels.join("», «") +
+        "».";
+      errorBox.classList.remove("hidden");
+      if (firstMissingTextarea) {
+        firstMissingTextarea.focus();
+        firstMissingTextarea.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
 
     // Consolidar datos del bloque actual y guardar en localStorage
     const cond = WasonApp.CONDITIONS[state.currentConditionId];
@@ -593,7 +676,13 @@
      FASE 5: RETROALIMENTACIÓN / COMPROBACIÓN PEDAGÓGICA
      ========================================================================= */
 
+  function clearFeedbackFlipTimers() {
+    state.feedbackFlipTimers.forEach((id) => clearTimeout(id));
+    state.feedbackFlipTimers = [];
+  }
+
   function enterFeedbackPhase() {
+    clearFeedbackFlipTimers();
     const cond = WasonApp.CONDITIONS[state.currentConditionId];
     const blockData = state.session.blocks[state.currentConditionId];
 
@@ -603,6 +692,7 @@
     grid.innerHTML = "";
 
     const feedbackCardEls = [];
+    const selectedCardEls = [];
 
     state.currentCardsOrder.forEach((cardDef) => {
       const wasSelected = state.selectedRoles.has(cardDef.role);
@@ -619,7 +709,7 @@
         interactiveMode: "flip",
         isSelected: wasSelected,
         ariaLabel: `Tarjeta ${cardDef.front.label}. Pulse para voltear y ver el reverso.`,
-        frontTag: cardDef.role,
+        frontTag: cardDef.shouldSelect ? "Clave" : "No necesaria",
         backTag: "Cara oculta",
         showFlipCue: true
       });
@@ -629,15 +719,18 @@
       });
 
       feedbackCardEls.push(cardEl);
+      if (wasSelected) selectedCardEls.push(cardEl);
 
       const choicePill = document.createElement("span");
       choicePill.className = "card-status-pill " + (wasSelected ? "selected" : "discarded");
       choicePill.textContent = wasSelected ? "Tu elección: Levantada" : "Tu elección: No levantada";
 
+      const isCardCorrect = wasSelected === cardDef.shouldSelect;
+
       const verdictPill = document.createElement("span");
       verdictPill.className =
         "card-verdict-pill " +
-        (cardDef.isFalsifier ? "falsifier" : cardDef.shouldSelect ? "required" : "unnecessary");
+        (isCardCorrect ? (cardDef.shouldSelect ? "is-correct" : "unnecessary") : "is-incorrect");
       verdictPill.textContent = cardDef.verdictText;
 
       scene.appendChild(cardEl);
@@ -656,19 +749,30 @@
       });
     };
 
-    // Explicación pedagógica detallada
+    // Explicación pedagógica detallada y accesible
     const analysisEl = document.getElementById("feedback-analysis");
     const selectedText =
       blockData.selectedLabels.length > 0 ? blockData.selectedLabels.join(" + ") : "Ninguna tarjeta";
+    const patternInfo = WasonApp.classifyPattern(blockData.selectedRoles);
+    const patternDesc = (cond.patternFeedback && cond.patternFeedback[blockData.patternCode]) || "";
+    const simpleSummary = cond.simpleSummary || "";
 
     const explanationsHtml = cond.cards
       .map((c) => {
-        const cls = c.isFalsifier ? "is-falsifier" : c.shouldSelect ? "is-key" : "";
+        const wasSelected = state.selectedRoles.has(c.role);
+        const isCardCorrect = wasSelected === c.shouldSelect;
+        const cls = isCardCorrect ? (c.shouldSelect ? "is-correct" : "") : "is-incorrect";
+        const statusBadge = isCardCorrect
+          ? c.shouldSelect
+            ? '<span class="explanation-status is-correct">✓ Acertaste</span>'
+            : '<span class="explanation-status is-neutral">✓ Bien descartada</span>'
+          : '<span class="explanation-status is-incorrect">✗ Fallo aquí</span>';
+
         return `
           <div class="explanation-box ${cls}">
             <h4>
-              Tarjeta «${escapeHtml(c.front.label)}» → Reverso «${escapeHtml(c.back.label)}»
-              <span style="font-weight:500;color:var(--text-muted);">(${escapeHtml(c.role)})</span>
+              <span>Tarjeta «${escapeHtml(c.front.label)}» → Detrás había «${escapeHtml(c.back.label)}»</span>
+              ${statusBadge}
             </h4>
             <p>${escapeHtml(c.explanation)}</p>
           </div>
@@ -685,15 +789,13 @@
           </span>
         </div>
         <span class="feedback-pattern-badge ${blockData.isLogicalCorrect ? "is-correct" : "is-incorrect"}">
-          ${escapeHtml(blockData.patternLabel)}
+          ${escapeHtml(patternInfo.friendlyLabel)}
         </span>
       </div>
-      <p class="panel-lead-sm">
-        <strong>Principio de falsación (Lógica condicional p → q):</strong> Una regla condicional solo resulta falsa
-        cuando el antecedente es verdadero (<strong>p</strong>) y el consecuente es falso (<strong>no-q</strong>).
-        Por tanto, únicamente es imprescindible levantar las tarjetas <strong>p</strong> y <strong>no-q</strong>
-        (esta última constituye el <strong>caso falsador</strong>).
-      </p>
+      <div class="feedback-callout ${blockData.isLogicalCorrect ? "is-correct" : "is-incorrect"}">
+        <p class="feedback-callout-text">${escapeHtml(patternDesc)}</p>
+        <p class="feedback-callout-tip"><strong>¿Cuál es el truco fácil?</strong> ${escapeHtml(simpleSummary)}</p>
+      </div>
       <div class="feedback-explanation-grid">${explanationsHtml}</div>
     `;
 
@@ -703,9 +805,18 @@
     nextBtnLabel.textContent = hasMoreBlocks ? "Pasar a la segunda tarea" : "Finalizar experimento";
 
     showView("feedback");
+
+    // Voltear automáticamente las tarjetas seleccionadas para mostrar qué había detrás
+    selectedCardEls.forEach((el, idx) => {
+      const timerId = setTimeout(function () {
+        el.classList.add("is-flipped");
+      }, 280 + idx * 220);
+      state.feedbackFlipTimers.push(timerId);
+    });
   }
 
   function handleNextAfterFeedback() {
+    clearFeedbackFlipTimers();
     if (state.currentBlockIndex + 1 < state.session.blockSequence.length) {
       state.currentBlockIndex++;
       startCurrentBlock();
@@ -743,9 +854,10 @@
       const b = rec.blocks[condId];
       if (!b) return;
       const sel = b.selectedLabels.length > 0 ? b.selectedLabels.join(" + ") : "Ninguna";
+      const friendlyPattern = WasonApp.classifyPattern(b.selectedRoles).friendlyLabel;
       rows.push({
         key: `Bloque ${idx + 1} (${b.conditionName})`,
-        val: `${sel} — ${b.patternLabel} (${(b.reactionTimeMs / 1000).toFixed(2)} s)`
+        val: `${sel} — ${friendlyPattern} (${(b.reactionTimeMs / 1000).toFixed(2)} s)`
       });
     });
 
@@ -765,6 +877,7 @@
   }
 
   function resetForNewParticipant() {
+    clearFeedbackFlipTimers();
     state.session = null;
     state.currentBlockIndex = 0;
     state.currentConditionId = null;
@@ -818,6 +931,7 @@
   function bootstrap() {
     initThemeToggle();
     initConfirmModal();
+    initRuleModal();
 
     WasonApp.ResearcherPanel.init(openConfirmModal, function onDatabaseCleared() {
       // Si el usuario está en la pantalla inicial, refrescar ID sugerido y contrabalanceo

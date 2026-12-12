@@ -93,7 +93,15 @@
    */
   function peekNextCounterbalancedOrder() {
     const raw = global.localStorage.getItem(STORAGE_KEYS.COUNTERBALANCE_INDEX);
-    const idx = raw ? parseInt(raw, 10) || 0 : 0;
+    let idx;
+    if (raw === null) {
+      idx = Math.random() < 0.5 ? 0 : 1;
+      try {
+        global.localStorage.setItem(STORAGE_KEYS.COUNTERBALANCE_INDEX, String(idx));
+      } catch (_e) {}
+    } else {
+      idx = parseInt(raw, 10) || 0;
+    }
     if (idx % 2 === 0) {
       return {
         orderCode: "A",

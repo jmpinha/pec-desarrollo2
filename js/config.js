@@ -23,6 +23,20 @@
         front: { label: "A", type: "abstract", faceTag: "Anverso" },
         back: { label: "2", type: "abstract", faceTag: "Reverso" }
       },
+      simpleSummary:
+        "Para comprobar la regla solo tienes que buscar los casos que podrían pillarla mintiendo: si hay una «E» (por si detrás NO hay un 4) y si hay un número distinto de 4 como el «7» (por si detrás SÍ hay una «E»).",
+      patternFeedback: {
+        logical_correct:
+          "¡Exacto! Levantaste justo la «E» y el «7». Son las únicas dos tarjetas que podían demostrar si la regla era mentira.",
+        matching_bias:
+          "Elegiste la «E» y el «4», que es el fallo más habitual del cerebro humano: tendemos a buscar lo que coincide con la frase («E» y «4») en vez de buscar lo que puede romper la regla («7»).",
+        only_p:
+          "Acertaste levantando la «E», pero te faltó levantar el «7». Si detrás del «7» hay una «E» (como pasa aquí), la regla queda rota y no lo habrías visto.",
+        all_cards:
+          "Levantaste las cuatro por si acaso, pero la «D» y el «4» no hacen falta: ningún número detrás de la «D» ni ninguna letra detrás del «4» puede contradecir la regla.",
+        other:
+          "Recuerda el truco: solo hay que levantar las tarjetas que podrían demostrar que la regla es mentira («E» y «7»). Las otras dos nunca pueden romperla."
+      },
       cards: [
         {
           role: "p",
@@ -31,9 +45,9 @@
           back: { label: "4", type: "abstract" },
           shouldSelect: true,
           isFalsifier: false,
-          verdictText: "Necesaria (p): confirma cumplimiento",
+          verdictText: "Había que levantarla (cumple la regla)",
           explanation:
-            "Es imprescindible levantar «E» (p): si detrás hubiera un número distinto de 4, la regla sería falsa. En este caso hay un 4, por lo que esta tarjeta cumple la regla."
+            "Había que levantarla: la regla dice que si hay una «E», detrás tiene que haber un 4. Si hubiera salido otro número, la regla sería falsa. Como salió un 4, esta tarjeta sí cumple."
         },
         {
           role: "no-p",
@@ -42,9 +56,9 @@
           back: { label: "7", type: "abstract" },
           shouldSelect: false,
           isFalsifier: false,
-          verdictText: "Innecesaria (no-p)",
+          verdictText: "No hacía falta levantarla",
           explanation:
-            "No es necesario levantar «D» (no-p): la regla solo establece qué ocurre cuando hay una E, pero no impone restricciones sobre qué número puede acompañar a otras letras."
+            "No hacía falta levantarla: la regla solo habla de las tarjetas con una «E». No importa qué número haya detrás de una «D», nunca puede romper la regla."
         },
         {
           role: "q",
@@ -53,9 +67,9 @@
           back: { label: "E", type: "abstract" },
           shouldSelect: false,
           isFalsifier: false,
-          verdictText: "Innecesaria (q)",
+          verdictText: "No hacía falta levantarla",
           explanation:
-            "No es necesario levantar «4» (q): aunque detrás hubiera una letra distinta de E, la regla seguiría siendo verdadera (no dice «solo si hay E hay 4»). Elegirla refleja sesgo de verificación o emparejamiento."
+            "No hacía falta levantarla (esta es la trampa): la regla dice «si hay E, hay 4», pero NO al revés. Detrás de un 4 puede haber cualquier otra letra (como una M o una B) y la regla seguiría siendo verdad."
         },
         {
           role: "no-q",
@@ -64,9 +78,9 @@
           back: { label: "E", type: "abstract" },
           shouldSelect: true,
           isFalsifier: true,
-          verdictText: "Caso falsador (no-q): ¡refuta la regla!",
+          verdictText: "Había que levantarla (¡rompe la regla!)",
           explanation:
-            "Es imprescindible levantar «7» (no-q): si detrás aparece una E, se contradice la regla (p y no-q). Al voltearla vemos precisamente una E, por lo que esta tarjeta demuestra que la regla es FALSA."
+            "Había que levantarla: como el 7 NO es un 4, detrás no puede haber una «E». Al darle la vuelta aparece precisamente una «E», así que esta tarjeta demuestra que la regla era falsa."
         }
       ]
     },
@@ -82,6 +96,20 @@
         front: { label: "Camión", icon: "truck", type: "facilitative", faceTag: "Transporte" },
         back: { label: "50 años", icon: "age", type: "facilitative", faceTag: "Edad" }
       },
+      simpleSummary:
+        "Piénsalo como un control de tráfico: solo tienes que vigilar a quien conduce un «Automóvil» (para ver si es mayor de 18) y a quien tiene «16 años» (para pillarlo si conduce un coche).",
+      patternFeedback: {
+        logical_correct:
+          "¡Exacto! Revisaste justo al conductor de «Automóvil» y al menor de «16 años». Son los dos únicos casos donde alguien puede saltarse la norma.",
+        matching_bias:
+          "Elegiste «Automóvil» y «41 años»: la persona de 41 años ya es mayor de edad, así que da igual si va en coche o en bici. En cambio, hacía falta mirar al menor de «16 años» para pillar la infracción.",
+        only_p:
+          "Bien pensado revisando al conductor de «Automóvil», pero te faltó revisar al menor de «16 años»: ahí es justo donde se esconde la persona que conduce siendo menor.",
+        all_cards:
+          "Levantaste las cuatro tarjetas, pero quien va en «Bicicleta» o tiene «41 años» nunca puede incumplir esta norma de tráfico.",
+        other:
+          "Recuerda el truco del control de tráfico: solo hay que comprobar si quien lleva un «Automóvil» es mayor de edad y si quien tiene «16 años» conduce un coche."
+      },
       cards: [
         {
           role: "p",
@@ -90,9 +118,9 @@
           back: { label: "32 años", icon: "age", type: "facilitative" },
           shouldSelect: true,
           isFalsifier: false,
-          verdictText: "Necesaria (p): cumple la norma",
+          verdictText: "Había que levantarla (cumple la norma)",
           explanation:
-            "Es imprescindible levantar «Automóvil» (p) para comprobar que el conductor supera los 18 años. Detrás figura «32 años», por lo que este conductor cumple la norma."
+            "Había que levantarla: como conduce un coche, tenemos que comprobar que tiene más de 18 años. Al darle la vuelta vemos 32 años, así que cumple la norma."
         },
         {
           role: "no-p",
@@ -101,9 +129,9 @@
           back: { label: "11 años", icon: "age", type: "facilitative" },
           shouldSelect: false,
           isFalsifier: false,
-          verdictText: "Innecesaria (no-p)",
+          verdictText: "No hacía falta levantarla",
           explanation:
-            "No es necesario levantar «Bicicleta» (no-p): la regla regula únicamente la conducción de automóviles, no impide que un menor conduzca una bicicleta."
+            "No hacía falta levantarla: la norma solo habla de conducir coches. Un niño de 11 años puede ir en bicicleta perfectamente sin romper ninguna regla."
         },
         {
           role: "q",
@@ -112,9 +140,9 @@
           back: { label: "Bicicleta", icon: "bicycle", type: "facilitative" },
           shouldSelect: false,
           isFalsifier: false,
-          verdictText: "Innecesaria (q)",
+          verdictText: "No hacía falta levantarla",
           explanation:
-            "No es necesario levantar «41 años» (q): una persona mayor de 18 años puede conducir cualquier vehículo (automóvil o bicicleta) sin infringir la regla."
+            "No hacía falta levantarla (esta es la trampa): una persona de 41 años es mayor de edad, así que puede ir en coche, en bici o como quiera sin infringir nada."
         },
         {
           role: "no-q",
@@ -123,9 +151,9 @@
           back: { label: "Automóvil", icon: "car", type: "facilitative" },
           shouldSelect: true,
           isFalsifier: true,
-          verdictText: "Caso falsador (no-q): ¡infringe la regla!",
+          verdictText: "Había que levantarla (¡incumple la norma!)",
           explanation:
-            "Es imprescindible levantar «16 años» (no-q): al ser menor de 18 años, no puede conducir un automóvil. Al voltearla aparece «Automóvil», demostrando que la regla se INCUMPLE."
+            "Había que levantarla: como es menor de 18 años, no puede conducir un coche. Al darle la vuelta vemos «Automóvil», así que esta tarjeta pilla al infractor y demuestra que la norma se incumple."
         }
       ]
     }
@@ -159,6 +187,7 @@
       return {
         code: "logical_correct",
         label: "Acierto lógico (p + no-q)",
+        friendlyLabel: "¡Perfecto! Acertaste las dos tarjetas clave",
         isLogicalCorrect: true,
         tagClass: "logical"
       };
@@ -168,6 +197,7 @@
       return {
         code: "matching_bias",
         label: "Sesgo de emparejamiento / verificación (p + q)",
+        friendlyLabel: "Casi — caíste en la trampa más común",
         isLogicalCorrect: false,
         tagClass: "matching"
       };
@@ -177,6 +207,7 @@
       return {
         code: "only_p",
         label: "Solo p",
+        friendlyLabel: "Te faltó una tarjeta clave",
         isLogicalCorrect: false,
         tagClass: "other"
       };
@@ -186,6 +217,7 @@
       return {
         code: "all_cards",
         label: "Todas las cartas",
+        friendlyLabel: "Levantaste tarjetas de más",
         isLogicalCorrect: false,
         tagClass: "other"
       };
@@ -194,6 +226,7 @@
     return {
       code: "other",
       label: "Otro patrón",
+      friendlyLabel: "No del todo — revisa las tarjetas clave",
       isLogicalCorrect: false,
       tagClass: "other"
     };
