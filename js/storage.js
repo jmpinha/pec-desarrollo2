@@ -287,6 +287,119 @@
   }
 
   /**
+   * Normaliza un bloque experimental para comparar igualdad estructural.
+   * @param {Object|null|undefined} b
+   * @returns {Object|null}
+   */
+  function normalizeBlockForCompare(b) {
+    if (!b || typeof b !== "object") return null;
+    const just = b.justifications || {};
+    return {
+      conditionId: b.conditionId || "",
+      conditionName: b.conditionName || "",
+      blockPosition: b.blockPosition || 0,
+      cardPresentationOrder: Array.isArray(b.cardPresentationOrder) ? b.cardPresentationOrder : [],
+      selectedRoles: Array.isArray(b.selectedRoles) ? b.selectedRoles : [],
+      selectedLabels: Array.isArray(b.selectedLabels) ? b.selectedLabels : [],
+      patternCode: b.patternCode || "",
+      patternLabel: b.patternLabel || "",
+      isLogicalCorrect: Boolean(b.isLogicalCorrect),
+      reactionTimeMs: typeof b.reactionTimeMs === "number" ? b.reactionTimeMs : null,
+      justifications: {
+        p: just["p"] || "",
+        "no-p": just["no-p"] || "",
+        q: just["q"] || "",
+        "no-q": just["no-q"] || ""
+      }
+    };
+  }
+
+  /**
+   * Serializa los campos relevantes de un registro ignorando metadatos transitorios
+   * para detectar duplicados exactos durante la fusión.
+   * @param {Object} rec
+   * @returns {string}
+   */
+  function normalizeRecordForCompare(rec) {
+    const demo = rec.demographics || {};
+    const blocks = rec.blocks || {};
+    return JSON.stringify({
+      sessionUuid: rec.sessionUuid || "",
+      participantId: rec.participantId || "",
+      createdAt: rec.createdAt || "",
+      demographics: {
+        age: typeof demo.age === "number" ? demo.age : null,
+        sex: demo.sex || "",
+        education: demo.education || ""
+      },
+      designMode: rec.designMode || "",
+      designLabel: rec.designLabel || "",
+      blockSequence: Array.isArray(rec.blockSequence) ? rec.blockSequence : [],
+      cardOrderMode: rec.cardOrderMode || "fixed",
+      blocks: {
+        abstract: normalizeBlockForCompare(blocks.abstract),
+        facilitative: normalizeBlockForCompare(blocks.facilitative)
+      }
+    });
+  }
+
+  /**
+   * Fusiona un array de registros de participantes con los existentes en localStorage,
+   * deduplicando por sessionUuid y omitiendo duplicados idénticos o menos completos.
+   * @param {Array<Object>} incoming
+   * @returns {{ ok: boolean, added: number, updated: number, skipped: number, error?: string }}
+   */
+  function mergeRecords(incoming) {
+    if (!Array.isArray(incoming)) {
+      return {
+        ok: false,
+        added: 0,
+        updated: 0,
+        skipped: 0,
+        error: "El formato de los registros entrantes no es válido."
+      };
+    }
+
+    const existing = getRecords();
+    const byUuid = new Map();
+    existing.forEach((r, idx) => byUuid.set(r.sessionUuid, idx));
+
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    incoming.forEach((item) => {
+      if (!item || typeof item !== "object" || !item.sessionUuid || !item.participantId) {
+        skipped++;
+        return;
+      }
+      if (byUuid.has(item.sessionUuid)) {
+        const idx = byUuid.get(item.sessionUuid);
+        const prevBlocks = existing[idx].blocks ? Object.keys(existing[idx].blocks).length : 0;
+        const nextBlocks = item.blocks ? Object.keys(item.blocks).length : 0;
+        if (nextBlocks < prevBlocks) {
+          skipped++;
+        } else if (
+          nextBlocks === prevBlocks &&
+          normalizeRecordForCompare(existing[idx]) === normalizeRecordForCompare(item)
+        ) {
+          skipped++;
+        } else {
+          existing[idx] = item;
+          updated++;
+        }
+      } else {
+        byUuid.set(item.sessionUuid, existing.length);
+        existing.push(item);
+        added++;
+      }
+    });
+
+    saveRecords(existing);
+    return { ok: true, added, updated, skipped };
+  }
+
+  /**
    * Importa y combina registros desde un texto JSON (exportación completa,
    * archivo de sesión individual o array de registros), evitando duplicados por sessionUuid.
    * @param {string} jsonText
@@ -313,38 +426,7 @@
         };
       }
 
-      const existing = getRecords();
-      const byUuid = new Map();
-      existing.forEach((r, idx) => byUuid.set(r.sessionUuid, idx));
-
-      let added = 0;
-      let updated = 0;
-      let skipped = 0;
-
-      incoming.forEach((item) => {
-        if (!item || typeof item !== "object" || !item.sessionUuid || !item.participantId) {
-          skipped++;
-          return;
-        }
-        if (byUuid.has(item.sessionUuid)) {
-          const idx = byUuid.get(item.sessionUuid);
-          const prevBlocks = existing[idx].blocks ? Object.keys(existing[idx].blocks).length : 0;
-          const nextBlocks = item.blocks ? Object.keys(item.blocks).length : 0;
-          if (nextBlocks >= prevBlocks) {
-            existing[idx] = item;
-            updated++;
-          } else {
-            skipped++;
-          }
-        } else {
-          byUuid.set(item.sessionUuid, existing.length);
-          existing.push(item);
-          added++;
-        }
-      });
-
-      saveRecords(existing);
-      return { ok: true, added, updated, skipped };
+      return mergeRecords(incoming);
     } catch (_err) {
       return {
         ok: false,
@@ -366,6 +448,7 @@
     exportCsv,
     exportJson,
     exportSingleSessionJson,
+    mergeRecords,
     importRecordsFromJson
   };
 })(window);

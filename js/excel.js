@@ -15,6 +15,8 @@
 
   const WasonApp = (global.WasonApp = global.WasonApp || {});
 
+  const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
   /* =========================================================================
      1. Utilidades XML y direcciones de celdas Excel
      ========================================================================= */
@@ -272,13 +274,15 @@
       "Fac · Justificación p (Automóvil)",
       "Fac · Justificación no-p (Bicicleta)",
       "Fac · Justificación q (41 años)",
-      "Fac · Justificación no-q (16 años)"
+      "Fac · Justificación no-q (16 años)",
+      "UUID Sesión"
     ];
 
     const colWidths = [
       16, 20, 8, 16, 24, 34, 22, 14,
       26, 18, 20, 36, 16, 14, 30, 30, 30, 30,
-      30, 18, 24, 36, 16, 14, 30, 30, 30, 30
+      30, 18, 24, 36, 16, 14, 30, 30, 30, 30,
+      24
     ];
 
     const rows = [headers];
@@ -326,7 +330,8 @@
         fac && fac.justifications ? fac.justifications["p"] || "" : "",
         fac && fac.justifications ? fac.justifications["no-p"] || "" : "",
         fac && fac.justifications ? fac.justifications["q"] || "" : "",
-        fac && fac.justifications ? fac.justifications["no-q"] || "" : ""
+        fac && fac.justifications ? fac.justifications["no-q"] || "" : "",
+        rec.sessionUuid || ""
       ]);
     });
 
@@ -513,19 +518,16 @@
   }
 
   /**
-   * Genera y descarga el libro Excel (.xlsx) con los registros actuales.
-   * @param {Array<Object>} records
+   * Dispara la descarga en el navegador de un buffer binario como archivo .xlsx.
+   * @param {Uint8Array} bytes
+   * @param {string} filename
    */
-  function exportWorkbook(records) {
-    const bytes = buildWorkbookBytes(records || []);
-    const stamp = new Date().toISOString().slice(0, 10);
-    const blob = new Blob([bytes], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    });
+  function downloadBytes(bytes, filename) {
+    const blob = new Blob([bytes], { type: XLSX_MIME });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `wason_uned_datos_${stamp}.xlsx`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -534,8 +536,715 @@
     }, 1000);
   }
 
+  /**
+   * Genera y descarga el libro Excel (.xlsx) con los registros actuales.
+   * @param {Array<Object>} records
+   */
+  function exportWorkbook(records) {
+    const bytes = buildWorkbookBytes(records || []);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBytes(bytes, `wason_uned_datos_${stamp}.xlsx`);
+  }
+
+  /**
+   * Genera el .xlsx de una única sesión y lo comparte mediante la API nativa
+   * del dispositivo (en móvil adjunta a WhatsApp / correo) o lo descarga en PC.
+   * @param {Object} sessionRecord
+   * @returns {Promise<{ method: "shared"|"downloaded"|"cancelled", filename: string }>}
+   */
+  async function shareOrDownloadSingleSession(sessionRecord) {
+    if (!sessionRecord) {
+      throw new Error("No hay ninguna sesión activa para exportar.");
+    }
+    const safeId = (sessionRecord.participantId || "sesion").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const stamp = new Date().toISOString().slice(0, 10);
+    const filename = `wason_sesion_${safeId}_${stamp}.xlsx`;
+    const bytes = buildWorkbookBytes([sessionRecord]);
+
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function" &&
+      typeof File === "function"
+    ) {
+      try {
+        const file = new File([bytes], filename, { type: XLSX_MIME });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `Resultados Wason (${sessionRecord.participantId || "Participante"})`,
+            text: "Adjunto mi archivo Excel con los resultados de la Tarea de Selección de Wason (UNED)."
+          });
+          return { method: "shared", filename };
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return { method: "cancelled", filename };
+        }
+      }
+    }
+
+    downloadBytes(bytes, filename);
+    return { method: "downloaded", filename };
+  }
+
+  /* =========================================================================
+     4. Lector ZIP + OOXML (.xlsx) nativo para importar y unir Excels
+     ========================================================================= */
+
+  function toUint8Array(input) {
+    if (input instanceof Uint8Array) return input;
+    if (input instanceof ArrayBuffer) return new Uint8Array(input);
+    if (ArrayBuffer.isView(input)) {
+      return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    }
+    throw new Error("Entrada binaria no válida.");
+  }
+
+  async function inflateRawBytes(compressedBytes) {
+    if (typeof DecompressionStream !== "function") {
+      throw new Error("Este navegador no soporta la descompresión DEFLATE de archivos .xlsx.");
+    }
+    const ds = new DecompressionStream("deflate-raw");
+    const writer = ds.writable.getWriter();
+    const writePromise = writer.write(compressedBytes).then(function () {
+      return writer.close();
+    });
+    const reader = ds.readable.getReader();
+    const chunks = [];
+    let totalLen = 0;
+
+    while (true) {
+      const res = await reader.read();
+      if (res.done) break;
+      chunks.push(res.value);
+      totalLen += res.value.length;
+    }
+    await writePromise;
+
+    const out = new Uint8Array(totalLen);
+    let offset = 0;
+    chunks.forEach(function (chunk) {
+      out.set(chunk, offset);
+      offset += chunk.length;
+    });
+    return out;
+  }
+
+  function normalizeZipPath(path) {
+    return String(path || "").replace(/\\/g, "/").replace(/^\/+/, "");
+  }
+
+  /**
+   * Extrae las entradas de un archivo ZIP leyendo su Directorio Central
+   * (soporta métodos STORE=0 y DEFLATE=8, compatible con Excel/LibreOffice/Sheets).
+   * @param {Uint8Array|ArrayBuffer} rawBytes
+   * @returns {Promise<Map<string, Uint8Array>>}
+   */
+  async function readZipEntries(rawBytes) {
+    const bytes = toUint8Array(rawBytes);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const decoder = new TextDecoder("utf-8");
+
+    if (bytes.length < 22) {
+      throw new Error("El archivo no es un libro .xlsx válido (demasiado corto).");
+    }
+
+    // Localizar End of Central Directory (0x06054b50) desde el final
+    const minOffset = Math.max(0, bytes.length - 65557);
+    let eocdOffset = -1;
+    for (let i = bytes.length - 22; i >= minOffset; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) {
+      throw new Error("El archivo no tiene una estructura ZIP/.xlsx válida.");
+    }
+
+    const totalEntries = view.getUint16(eocdOffset + 10, true);
+    const cdSize = view.getUint32(eocdOffset + 12, true);
+    const cdOffset = view.getUint32(eocdOffset + 16, true);
+    const cdEnd = cdOffset + cdSize;
+
+    const entries = new Map();
+    let ptr = cdOffset;
+
+    for (let i = 0; i < totalEntries && ptr + 46 <= bytes.length && ptr < cdEnd; i++) {
+      if (view.getUint32(ptr, true) !== 0x02014b50) {
+        throw new Error("Directorio central ZIP dañado en el archivo .xlsx.");
+      }
+
+      const method = view.getUint16(ptr + 10, true);
+      const compressedSize = view.getUint32(ptr + 20, true);
+      const nameLen = view.getUint16(ptr + 28, true);
+      const extraLen = view.getUint16(ptr + 30, true);
+      const commentLen = view.getUint16(ptr + 32, true);
+      const localOffset = view.getUint32(ptr + 42, true);
+
+      const fileName = normalizeZipPath(decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen)));
+      ptr += 46 + nameLen + extraLen + commentLen;
+
+      if (!fileName || fileName.endsWith("/")) continue;
+
+      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) {
+        throw new Error(`Cabecera local ZIP inválida para «${fileName}».`);
+      }
+
+      const localNameLen = view.getUint16(localOffset + 26, true);
+      const localExtraLen = view.getUint16(localOffset + 28, true);
+      const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+      const dataEnd = dataStart + compressedSize;
+
+      if (dataEnd > bytes.length) {
+        throw new Error(`Datos truncados en el archivo .xlsx («${fileName}»).`);
+      }
+
+      const slice = bytes.subarray(dataStart, dataEnd);
+      if (method === 0) {
+        entries.set(fileName, slice);
+      } else if (method === 8) {
+        entries.set(fileName, await inflateRawBytes(slice));
+      } else {
+        throw new Error(`Método de compresión ZIP no soportado (${method}) en «${fileName}».`);
+      }
+    }
+
+    return entries;
+  }
+
+  function parseXmlDoc(bytes) {
+    if (!bytes) return null;
+    const text = new TextDecoder("utf-8").decode(bytes);
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(text, "application/xml");
+    const errNode = doc.getElementsByTagName("parsererror");
+    if (errNode && errNode.length > 0) {
+      throw new Error("No se pudo interpretar el contenido XML del archivo .xlsx.");
+    }
+    return doc;
+  }
+
+  function normalizeTextKey(val) {
+    return String(val === null || val === undefined ? "" : val)
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  }
+
+  function getZipEntry(entries, targetPath) {
+    const norm = normalizeZipPath(targetPath);
+    if (entries.has(norm)) return entries.get(norm);
+    const lower = norm.toLowerCase();
+    for (const [key, val] of entries.entries()) {
+      if (key.toLowerCase() === lower) return val;
+    }
+    return null;
+  }
+
+  function resolveParticipantsSheetPath(entries) {
+    const fallback = "xl/worksheets/sheet1.xml";
+    const wbBytes = getZipEntry(entries, "xl/workbook.xml");
+    const relsBytes = getZipEntry(entries, "xl/_rels/workbook.xml.rels");
+    if (!wbBytes || !relsBytes) return fallback;
+
+    const wbDoc = parseXmlDoc(wbBytes);
+    const relsDoc = parseXmlDoc(relsBytes);
+    const sheets = Array.from(wbDoc.getElementsByTagNameNS("*", "sheet"));
+    if (sheets.length === 0) return fallback;
+
+    const preferred =
+      sheets.find(function (s) {
+        return normalizeTextKey(s.getAttribute("name")) === "datos participantes";
+      }) || sheets[0];
+
+    const rId =
+      preferred.getAttribute("r:id") ||
+      preferred.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+    if (!rId) return fallback;
+
+    const rels = Array.from(relsDoc.getElementsByTagNameNS("*", "Relationship"));
+    const match = rels.find(function (rel) {
+      return rel.getAttribute("Id") === rId;
+    });
+    if (!match) return fallback;
+
+    const target = normalizeZipPath(match.getAttribute("Target") || "");
+    if (!target) return fallback;
+    return target.startsWith("xl/") ? target : normalizeZipPath("xl/" + target);
+  }
+
+  function parseSharedStrings(entries) {
+    const ssBytes = getZipEntry(entries, "xl/sharedStrings.xml");
+    if (!ssBytes) return [];
+    const doc = parseXmlDoc(ssBytes);
+    const siNodes = Array.from(doc.getElementsByTagNameNS("*", "si"));
+    return siNodes.map(function (si) {
+      const tNodes = Array.from(si.getElementsByTagNameNS("*", "t"));
+      if (tNodes.length > 0) {
+        return tNodes.map((t) => t.textContent || "").join("");
+      }
+      return si.textContent || "";
+    });
+  }
+
+  function colRefToIndex(ref) {
+    const match = /^([A-Za-z]+)/.exec(String(ref || ""));
+    if (!match) return -1;
+    const letters = match[1].toUpperCase();
+    let idx = 0;
+    for (let i = 0; i < letters.length; i++) {
+      idx = idx * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return idx - 1;
+  }
+
+  function extractWorksheetRows(sheetDoc, sharedStrings) {
+    const rowNodes = Array.from(sheetDoc.getElementsByTagNameNS("*", "row"));
+    const rows = [];
+
+    rowNodes.forEach(function (rowNode) {
+      const rowArr = [];
+      const cells = Array.from(rowNode.getElementsByTagNameNS("*", "c"));
+      let cursor = 0;
+
+      cells.forEach(function (cellNode) {
+        const ref = cellNode.getAttribute("r");
+        const refIdx = colRefToIndex(ref);
+        const colIdx = refIdx >= 0 ? refIdx : cursor;
+        cursor = colIdx + 1;
+
+        const type = cellNode.getAttribute("t") || "";
+        let value = "";
+
+        if (type === "inlineStr") {
+          const isNodes = cellNode.getElementsByTagNameNS("*", "is");
+          if (isNodes.length > 0) {
+            const tNodes = Array.from(isNodes[0].getElementsByTagNameNS("*", "t"));
+            value = tNodes.length > 0 ? tNodes.map((t) => t.textContent || "").join("") : isNodes[0].textContent || "";
+          }
+        } else {
+          const vNodes = cellNode.getElementsByTagNameNS("*", "v");
+          const rawV = vNodes.length > 0 ? vNodes[0].textContent || "" : "";
+
+          if (type === "s") {
+            const strIdx = parseInt(rawV, 10);
+            value = Number.isInteger(strIdx) && strIdx >= 0 && strIdx < sharedStrings.length ? sharedStrings[strIdx] : "";
+          } else if (type === "str" || type === "e") {
+            value = rawV;
+          } else if (type === "b") {
+            value = rawV === "1" || rawV.toLowerCase() === "true" ? 1 : 0;
+          } else if (rawV !== "") {
+            const num = Number(rawV);
+            value = Number.isFinite(num) ? num : rawV;
+          }
+        }
+
+        rowArr[colIdx] = value;
+      });
+
+      rows.push(rowArr);
+    });
+
+    return rows;
+  }
+
+  const HEADER_ALIASES = {
+    "id participante": "participantId",
+    "fecha y hora": "createdAt",
+    "fecha iso": "createdAt",
+    "edad": "age",
+    "sexo": "sex",
+    "nivel educativo": "education",
+    "diseno experimental": "designLabel",
+    "orden bloques": "blockSequence",
+    "orden tarjetas": "cardOrderMode",
+    "abs orden presentado": "absOrder",
+    "abs presentacion": "absOrder",
+    "abs seleccion roles": "absRoles",
+    "abs seleccion tarjetas": "absLabels",
+    "abs seleccion etiquetas": "absLabels",
+    "abs patron clasificado": "absPattern",
+    "abs patron": "absPattern",
+    "abs acierto 1 0": "absCorrect",
+    "abs acierto logico": "absCorrect",
+    "abs tr ms": "absRt",
+    "abs rt ms": "absRt",
+    "abs justificacion p e": "absJustP",
+    "abs just p e": "absJustP",
+    "abs justificacion no p d": "absJustNoP",
+    "abs just nop d": "absJustNoP",
+    "abs justificacion q 4": "absJustQ",
+    "abs just q 4": "absJustQ",
+    "abs justificacion no q 7": "absJustNoQ",
+    "abs just noq 7": "absJustNoQ",
+    "fac orden presentado": "facOrder",
+    "fac presentacion": "facOrder",
+    "fac seleccion roles": "facRoles",
+    "fac seleccion tarjetas": "facLabels",
+    "fac seleccion etiquetas": "facLabels",
+    "fac patron clasificado": "facPattern",
+    "fac patron": "facPattern",
+    "fac acierto 1 0": "facCorrect",
+    "fac acierto logico": "facCorrect",
+    "fac tr ms": "facRt",
+    "fac rt ms": "facRt",
+    "fac justificacion p automovil": "facJustP",
+    "fac just p automovil": "facJustP",
+    "fac justificacion no p bicicleta": "facJustNoP",
+    "fac just nop bicicleta": "facJustNoP",
+    "fac justificacion q 41 anos": "facJustQ",
+    "fac just q 41": "facJustQ",
+    "fac justificacion no q 16 anos": "facJustNoQ",
+    "fac just noq 16": "facJustNoQ",
+    "uuid sesion": "sessionUuid",
+    "session uuid": "sessionUuid"
+  };
+
+  function hasCellValue(val) {
+    return val !== null && val !== undefined && String(val).trim() !== "";
+  }
+
+  function cellAsString(val) {
+    if (val === null || val === undefined) return "";
+    return String(val).trim();
+  }
+
+  function parseExcelDateToIso(val) {
+    if (typeof val === "number" && Number.isFinite(val) && val > 20000) {
+      const ms = Math.round((val - 25569) * 86400 * 1000);
+      const d = new Date(ms);
+      if (!Number.isNaN(d.getTime())) return d.toISOString();
+    }
+
+    const str = cellAsString(val);
+    if (!str) return new Date().toISOString();
+
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+      const isoDate = new Date(str);
+      if (!Number.isNaN(isoDate.getTime())) return isoDate.toISOString();
+    }
+
+    const esMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(str);
+    if (esMatch) {
+      const day = parseInt(esMatch[1], 10);
+      const month = parseInt(esMatch[2], 10) - 1;
+      const year = parseInt(esMatch[3], 10);
+      const hour = esMatch[4] ? parseInt(esMatch[4], 10) : 0;
+      const min = esMatch[5] ? parseInt(esMatch[5], 10) : 0;
+      const sec = esMatch[6] ? parseInt(esMatch[6], 10) : 0;
+      const d = new Date(year, month, day, hour, min, sec);
+      if (!Number.isNaN(d.getTime())) return d.toISOString();
+    }
+
+    return str;
+  }
+
+  function parseDesignMode(designLabel, blockSequence) {
+    const norm = normalizeTextKey(designLabel);
+    if (norm.includes("contrabalanceado") || norm.includes("auto")) return "auto_counterbalanced";
+    if (norm.includes("orden a")) return "intra_A";
+    if (norm.includes("orden b")) return "intra_B";
+    if (norm.includes("solo abstracta")) return "inter_abstract";
+    if (norm.includes("solo facilitadora")) return "inter_facilitative";
+
+    if (blockSequence.length === 2) {
+      return blockSequence[0] === "facilitative" ? "intra_B" : "intra_A";
+    }
+    if (blockSequence.length === 1) {
+      return blockSequence[0] === "facilitative" ? "inter_facilitative" : "inter_abstract";
+    }
+    return "intra_A";
+  }
+
+  function parseBlockSequenceText(seqText) {
+    const raw = cellAsString(seqText);
+    if (!raw) return [];
+    const parts = raw.split(/→|->|,|\|/).map(normalizeTextKey).filter(Boolean);
+    const seq = [];
+    parts.forEach(function (p) {
+      if (p.includes("abs") && !seq.includes("abstract")) seq.push("abstract");
+      if (p.includes("fac") && !seq.includes("facilitative")) seq.push("facilitative");
+    });
+    return seq;
+  }
+
+  function parseSelectedRoles(rolesRaw, labelsRaw, condDef) {
+    const validRoles = new Set(["p", "no-p", "q", "no-q"]);
+    if (hasCellValue(rolesRaw)) {
+      const list = cellAsString(rolesRaw)
+        .split(/[,;|]/)
+        .map((s) => s.trim().toLowerCase())
+        .filter((r) => validRoles.has(r));
+      return Array.from(new Set(list));
+    }
+
+    if (hasCellValue(labelsRaw)) {
+      const labelToRole = new Map();
+      condDef.cards.forEach(function (c) {
+        labelToRole.set(normalizeTextKey(c.front.label), c.role);
+      });
+      const list = cellAsString(labelsRaw)
+        .split(/[,;|]/)
+        .map((s) => labelToRole.get(normalizeTextKey(s)))
+        .filter(Boolean);
+      return Array.from(new Set(list));
+    }
+
+    return [];
+  }
+
+  function computeDeterministicUuid(rec) {
+    const payload = JSON.stringify({
+      participantId: rec.participantId,
+      createdAt: rec.createdAt,
+      demographics: rec.demographics,
+      designLabel: rec.designLabel,
+      blockSequence: rec.blockSequence,
+      cardOrderMode: rec.cardOrderMode,
+      blocks: rec.blocks
+    });
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    for (let i = 0; i < payload.length; i++) {
+      const code = payload.charCodeAt(i);
+      h1 ^= code;
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 ^= code + i;
+      h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    }
+    return "wason-xlsx-" + h1.toString(36) + "-" + h2.toString(36);
+  }
+
+  function reconstructBlock(condId, rawFields, blockSequence) {
+    const condDef = WasonApp.CONDITIONS[condId];
+    if (!condDef) return null;
+
+    const hasAny = [
+      rawFields.order,
+      rawFields.roles,
+      rawFields.labels,
+      rawFields.pattern,
+      rawFields.correct,
+      rawFields.rt,
+      rawFields.justP,
+      rawFields.justNoP,
+      rawFields.justQ,
+      rawFields.justNoQ
+    ].some(hasCellValue);
+
+    if (!hasAny) return null;
+
+    const selectedSet = new Set(parseSelectedRoles(rawFields.roles, rawFields.labels, condDef));
+    const selectedRolesArr = condDef.cards.filter((c) => selectedSet.has(c.role)).map((c) => c.role);
+    const selectedLabelsArr = condDef.cards.filter((c) => selectedSet.has(c.role)).map((c) => c.front.label);
+    const pattern = WasonApp.classifyPattern(selectedRolesArr);
+
+    const orderParts = cellAsString(rawFields.order)
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cardPresentationOrder =
+      orderParts.length > 0 ? orderParts : condDef.cards.map((c) => `${c.front.label} (${c.role})`);
+
+    const rtNum = hasCellValue(rawFields.rt) ? Number(rawFields.rt) : NaN;
+    const reactionTimeMs = Number.isFinite(rtNum) && rtNum >= 0 ? Math.round(rtNum) : 0;
+
+    const seqPos = blockSequence.indexOf(condId);
+
+    return {
+      conditionId: condId,
+      conditionName: condDef.name,
+      blockPosition: seqPos >= 0 ? seqPos + 1 : condId === "abstract" ? 1 : 2,
+      cardPresentationOrder,
+      selectedRoles: selectedRolesArr,
+      selectedLabels: selectedLabelsArr,
+      patternCode: pattern.code,
+      patternLabel: pattern.label,
+      patternTagClass: pattern.tagClass,
+      isLogicalCorrect: pattern.isLogicalCorrect,
+      reactionTimeMs,
+      justifications: {
+        p: cellAsString(rawFields.justP),
+        "no-p": cellAsString(rawFields.justNoP),
+        q: cellAsString(rawFields.justQ),
+        "no-q": cellAsString(rawFields.justNoQ)
+      },
+      completedAt: ""
+    };
+  }
+
+  /**
+   * Parsea un archivo .xlsx en memoria (Uint8Array / ArrayBuffer) generado por
+   * la app (o re-guardado por Excel/LibreOffice/Google Sheets) y devuelve los
+   * registros de participante reconstruidos.
+   * @param {Uint8Array|ArrayBuffer} rawBytes
+   * @returns {Promise<{ ok: boolean, records: Array<Object>, error?: string }>}
+   */
+  async function parseWorkbookBytes(rawBytes) {
+    try {
+      const entries = await readZipEntries(rawBytes);
+      const sheetPath = resolveParticipantsSheetPath(entries);
+      const sheetBytes = getZipEntry(entries, sheetPath) || getZipEntry(entries, "xl/worksheets/sheet1.xml");
+      if (!sheetBytes) {
+        return { ok: false, records: [], error: "No se encontró ninguna hoja de datos en el archivo .xlsx." };
+      }
+
+      const sharedStrings = parseSharedStrings(entries);
+      const sheetDoc = parseXmlDoc(sheetBytes);
+      const rows = extractWorksheetRows(sheetDoc, sharedStrings);
+
+      if (rows.length === 0) {
+        return { ok: false, records: [], error: "La hoja de cálculo está vacía." };
+      }
+
+      const headerRow = rows[0] || [];
+      const colMap = {};
+      headerRow.forEach(function (cell, idx) {
+        const key = HEADER_ALIASES[normalizeTextKey(cell)];
+        if (key && !(key in colMap)) {
+          colMap[key] = idx;
+        }
+      });
+
+      const hasValidHeader =
+        "participantId" in colMap &&
+        ("designLabel" in colMap || "absRoles" in colMap || "facRoles" in colMap);
+
+      if (!hasValidHeader) {
+        return {
+          ok: false,
+          records: [],
+          error: "El archivo Excel no corresponde al formato de la Tarea de Selección de Wason (UNED)."
+        };
+      }
+
+      const getVal = function (row, key) {
+        if (!(key in colMap)) return "";
+        return row[colMap[key]];
+      };
+
+      const records = [];
+      for (let r = 1; r < rows.length; r++) {
+        const row = rows[r];
+        if (!row || !row.some(hasCellValue)) continue;
+
+        const participantId = cellAsString(getVal(row, "participantId"));
+        if (!participantId || participantId === "TEST_CONEXION") continue;
+
+        const ageRaw = getVal(row, "age");
+        const ageNum = hasCellValue(ageRaw) ? parseInt(String(ageRaw), 10) : NaN;
+        const age = Number.isFinite(ageNum) ? ageNum : null;
+
+        const createdAt = parseExcelDateToIso(getVal(row, "createdAt"));
+        const designLabel = cellAsString(getVal(row, "designLabel"));
+        const cardOrderRaw = normalizeTextKey(getVal(row, "cardOrderMode"));
+        const cardOrderMode = cardOrderRaw.includes("aleator") || cardOrderRaw.includes("random") ? "random" : "fixed";
+
+        let blockSequence = parseBlockSequenceText(getVal(row, "blockSequence"));
+
+        const absRaw = {
+          order: getVal(row, "absOrder"),
+          roles: getVal(row, "absRoles"),
+          labels: getVal(row, "absLabels"),
+          pattern: getVal(row, "absPattern"),
+          correct: getVal(row, "absCorrect"),
+          rt: getVal(row, "absRt"),
+          justP: getVal(row, "absJustP"),
+          justNoP: getVal(row, "absJustNoP"),
+          justQ: getVal(row, "absJustQ"),
+          justNoQ: getVal(row, "absJustNoQ")
+        };
+
+        const facRaw = {
+          order: getVal(row, "facOrder"),
+          roles: getVal(row, "facRoles"),
+          labels: getVal(row, "facLabels"),
+          pattern: getVal(row, "facPattern"),
+          correct: getVal(row, "facCorrect"),
+          rt: getVal(row, "facRt"),
+          justP: getVal(row, "facJustP"),
+          justNoP: getVal(row, "facJustNoP"),
+          justQ: getVal(row, "facJustQ"),
+          justNoQ: getVal(row, "facJustNoQ")
+        };
+
+        const absBlock = reconstructBlock("abstract", absRaw, blockSequence);
+        const facBlock = reconstructBlock("facilitative", facRaw, blockSequence);
+
+        if (blockSequence.length === 0) {
+          if (absBlock) blockSequence.push("abstract");
+          if (facBlock) blockSequence.push("facilitative");
+        }
+
+        const blocks = {};
+        if (absBlock) {
+          absBlock.completedAt = createdAt;
+          blocks.abstract = absBlock;
+        }
+        if (facBlock) {
+          facBlock.completedAt = createdAt;
+          blocks.facilitative = facBlock;
+        }
+
+        const designMode = parseDesignMode(designLabel, blockSequence);
+        const resolvedDesignLabel =
+          designLabel || (WasonApp.DESIGN_LABELS && WasonApp.DESIGN_LABELS[designMode]) || designMode;
+
+        const rec = {
+          sessionUuid: cellAsString(getVal(row, "sessionUuid")),
+          participantId,
+          createdAt,
+          demographics: {
+            age,
+            sex: cellAsString(getVal(row, "sex")),
+            education: cellAsString(getVal(row, "education"))
+          },
+          designMode,
+          designLabel: resolvedDesignLabel,
+          blockSequence,
+          cardOrderMode,
+          blocks
+        };
+
+        if (!rec.sessionUuid) {
+          rec.sessionUuid = computeDeterministicUuid(rec);
+        }
+
+        records.push(rec);
+      }
+
+      return { ok: true, records };
+    } catch (err) {
+      return {
+        ok: false,
+        records: [],
+        error: err && err.message ? err.message : "No se pudo leer el archivo .xlsx."
+      };
+    }
+  }
+
+  /**
+   * Lee un objeto File (.xlsx) seleccionado por el usuario y lo parsea.
+   * @param {File} file
+   * @returns {Promise<{ ok: boolean, records: Array<Object>, error?: string }>}
+   */
+  async function parseWorkbookFile(file) {
+    if (!file || typeof file.arrayBuffer !== "function") {
+      return { ok: false, records: [], error: "Archivo no válido." };
+    }
+    const buf = await file.arrayBuffer();
+    return parseWorkbookBytes(new Uint8Array(buf));
+  }
+
   WasonApp.Excel = {
     buildWorkbookBytes,
-    exportWorkbook
+    exportWorkbook,
+    shareOrDownloadSingleSession,
+    parseWorkbookBytes,
+    parseWorkbookFile
   };
 })(window);

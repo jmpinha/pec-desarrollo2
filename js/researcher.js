@@ -2,8 +2,7 @@
  * researcher.js
  * Panel de Datos / Investigador: tabla resumen de participantes, estadísticas
  * en vivo (% aciertos Abstracta vs. Facilitadora, TR medio), visor de
- * justificaciones, importación/exportación (Excel, CSV, JSON) y configuración
- * general de Google Sheets con generador de enlace compartible.
+ * justificaciones e importación/fusión/exportación local (Excel .xlsx, CSV y JSON).
  */
 (function (global) {
   "use strict";
@@ -94,17 +93,6 @@
     `;
   }
 
-  function renderSyncBadge(rec, hasCloud) {
-    if (!hasCloud && !rec.cloudSync) return "";
-    if (rec.cloudSync && rec.cloudSync.status === "synced") {
-      return '<span class="sync-badge synced" title="Enviado a Google Sheets">Sheets OK</span>';
-    }
-    if (rec.cloudSync && rec.cloudSync.status === "error") {
-      return `<span class="sync-badge error" title="${escapeHtml(rec.cloudSync.error || "Error al sincronizar")}">Error envío</span>`;
-    }
-    return '<span class="sync-badge pending" title="Pendiente de enviar a Google Sheets">Pendiente</span>';
-  }
-
   function showBanner(elementId, message, type) {
     const el = document.getElementById(elementId);
     if (!el) return;
@@ -159,12 +147,16 @@
       `;
     }
 
+    const demo = rec.demographics || {};
+    const ageLabel =
+      typeof demo.age === "number" && Number.isFinite(demo.age) ? `${demo.age} años` : "Edad —";
+
     drawer.innerHTML = `
       <div class="detail-drawer-header">
         <div>
           <strong>Justificaciones de ${escapeHtml(rec.participantId)}</strong>
           <span class="field-hint">
-            (${escapeHtml(rec.demographics.age)} años · ${escapeHtml(rec.demographics.sex)} · ${escapeHtml(rec.demographics.education)})
+            (${escapeHtml(ageLabel)} · ${escapeHtml(demo.sex || "—")} · ${escapeHtml(demo.education || "—")})
           </span>
         </div>
         <button type="button" id="btn-close-detail-drawer" class="btn btn-ghost btn-sm">Cerrar detalle</button>
@@ -193,99 +185,14 @@
   }
 
   /* =========================================================================
-     Pestaña 2: Renderizado de configuración de Google Sheets
-     ========================================================================= */
-
-  function renderCloudTab() {
-    if (!WasonApp.Cloud) return;
-
-    const active = WasonApp.Cloud.getActiveConfig();
-    const local = WasonApp.Cloud.getLocalConfig();
-
-    const dot = document.getElementById("cloud-tab-dot");
-    if (dot) {
-      dot.classList.toggle("is-connected", Boolean(active.scriptUrl));
-    }
-
-    const statusCard = document.getElementById("cloud-status-card");
-    if (statusCard) {
-      if (active.source === "url") {
-        statusCard.className = "cloud-status-box is-connected";
-        statusCard.innerHTML = `
-          <div>
-            <strong>Conectado mediante enlace compartido</strong>
-            ${active.researcherTag ? ` · Investigador: <strong>${escapeHtml(active.researcherTag)}</strong>` : ""}
-            <br /><small>Las respuestas de esta sesión se envían automáticamente a la hoja configurada en el enlace.</small>
-          </div>
-        `;
-      } else if (active.source === "local") {
-        statusCard.className = "cloud-status-box is-connected";
-        statusCard.innerHTML = `
-          <div>
-            <strong>Conectado a tu Google Sheets</strong>
-            ${active.researcherTag ? ` · Etiqueta: <strong>${escapeHtml(active.researcherTag)}</strong>` : ""}
-            <br /><small>Cada participante completado se enviará automáticamente a tu hoja (y se guarda copia local).</small>
-          </div>
-        `;
-      } else {
-        statusCard.className = "cloud-status-box";
-        statusCard.innerHTML = `
-          <div>
-            <strong>Modo solo local (sin Google Sheets conectado)</strong><br />
-            <small>Los datos se guardan en este navegador y puedes exportarlos a Excel (.xlsx) o importar archivos JSON.</small>
-          </div>
-        `;
-      }
-    }
-
-    const urlInput = document.getElementById("input-cloud-script-url");
-    const tagInput = document.getElementById("input-cloud-researcher-tag");
-    if (urlInput && document.activeElement !== urlInput) {
-      urlInput.value = local.scriptUrl || (active.source === "url" ? active.scriptUrl : "");
-    }
-    if (tagInput && document.activeElement !== tagInput) {
-      tagInput.value = local.researcherTag || (active.source === "url" ? active.researcherTag : "");
-    }
-
-    const shareBox = document.getElementById("cloud-share-box");
-    const shareInput = document.getElementById("input-shareable-link");
-    const shareNote = document.getElementById("share-link-note");
-    const effectiveUrl = local.scriptUrl || active.scriptUrl;
-    const effectiveTag = local.researcherTag || active.researcherTag;
-
-    if (shareBox && shareInput) {
-      if (effectiveUrl && WasonApp.Cloud.validateScriptUrl(effectiveUrl).valid) {
-        const built = WasonApp.Cloud.buildShareableLink(effectiveUrl, effectiveTag);
-        shareInput.value = built.url;
-        shareBox.classList.remove("hidden");
-        if (shareNote) {
-          shareNote.textContent = built.isLocalFile
-            ? "Estás abriendo el archivo localmente; el enlace apunta automáticamente a GitHub Pages para que tus participantes puedan abrirlo desde cualquier móvil u ordenador."
-            : "Comparte este enlace por WhatsApp o correo: cada participante que lo abra enviará sus respuestas directamente a tu Google Sheets.";
-        }
-      } else {
-        shareBox.classList.add("hidden");
-      }
-    }
-
-    const codeEl = document.querySelector("#apps-script-code-box code");
-    if (codeEl && !codeEl.textContent) {
-      codeEl.textContent = WasonApp.Cloud.APPS_SCRIPT_CODE;
-    }
-  }
-
-  /* =========================================================================
-     Pestaña 1: Renderizado de resultados y estadísticas
+     Renderizado de resultados y estadísticas
      ========================================================================= */
 
   function render() {
     const records = WasonApp.Storage.getRecords();
     const stats = computeStats(records);
-    const activeCloud = WasonApp.Cloud ? WasonApp.Cloud.getActiveConfig() : { scriptUrl: "" };
-    const hasCloud = Boolean(activeCloud.scriptUrl);
 
     updateHeaderCount();
-    renderCloudTab();
 
     // 1. Tarjetas de estadísticas en vivo
     const statsEl = document.getElementById("researcher-stats");
@@ -325,22 +232,11 @@
     const btnCsv = document.getElementById("btn-export-csv");
     const btnJson = document.getElementById("btn-export-json");
     const btnClear = document.getElementById("btn-clear-db");
-    const btnSyncPending = document.getElementById("btn-sync-pending");
 
     if (btnXlsx) btnXlsx.disabled = !hasData;
     if (btnCsv) btnCsv.disabled = !hasData;
     if (btnJson) btnJson.disabled = !hasData;
     if (btnClear) btnClear.disabled = !hasData;
-
-    if (btnSyncPending) {
-      const pendingCount = records.filter((r) => !r.cloudSync || r.cloudSync.status !== "synced").length;
-      if (hasCloud && pendingCount > 0) {
-        btnSyncPending.textContent = `Sincronizar pendientes (${pendingCount})`;
-        btnSyncPending.classList.remove("hidden");
-      } else {
-        btnSyncPending.classList.add("hidden");
-      }
-    }
 
     // 3. Tabla resumen
     const tbody = document.getElementById("researcher-table-body");
@@ -365,16 +261,19 @@
           .map((c) => (c === "abstract" ? "Abs" : "Fac"))
           .join(" → ");
 
+        const demo = rec.demographics || {};
+        const ageText =
+          typeof demo.age === "number" && Number.isFinite(demo.age) ? `${demo.age} años` : "Edad —";
+
         return `
           <tr>
             <td>
-              <strong>${escapeHtml(rec.participantId)}</strong><br />
-              ${renderSyncBadge(rec, hasCloud)}
+              <strong>${escapeHtml(rec.participantId)}</strong>
             </td>
             <td>${escapeHtml(formatDate(rec.createdAt))}</td>
             <td>
-              ${escapeHtml(rec.demographics.age)} años<br />
-              <span class="field-hint">${escapeHtml(rec.demographics.sex)} · ${escapeHtml(rec.demographics.education)}</span>
+              ${escapeHtml(ageText)}<br />
+              <span class="field-hint">${escapeHtml(demo.sex || "—")} · ${escapeHtml(demo.education || "—")}</span>
             </td>
             <td>
               <span>${escapeHtml(seqLabel)}</span><br />
@@ -401,69 +300,22 @@
     });
   }
 
-  /* =========================================================================
-     Utilidad de portapapeles y cambio de pestañas
-     ========================================================================= */
-
-  async function copyToClipboard(text, btn, originalLabel) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
-      if (btn) {
-        btn.textContent = "¡Copiado!";
-        setTimeout(function () {
-          btn.textContent = originalLabel;
-        }, 1800);
-      }
-    } catch (_e) {
-      showBanner("cloud-config-feedback", "No se pudo copiar automáticamente; selecciona el texto manualmente.", "warning");
-    }
-  }
-
-  function switchTab(tabKey) {
-    document.querySelectorAll(".modal-tab").forEach((btn) => {
-      const isMatch = btn.getAttribute("data-tab") === tabKey;
-      btn.classList.toggle("is-active", isMatch);
-      btn.setAttribute("aria-selected", isMatch ? "true" : "false");
-    });
-    document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.id === "tab-panel-" + tabKey);
-    });
-  }
-
   function init(openConfirmModal, onDatabaseCleared) {
     const modal = document.getElementById("researcher-modal");
     const btnOpen = document.getElementById("btn-open-researcher");
     const btnOpenEnd = document.getElementById("btn-open-researcher-from-end");
     const btnClose = document.getElementById("btn-close-researcher");
     const btnXlsx = document.getElementById("btn-export-xlsx");
+    const btnImportXlsx = document.getElementById("btn-import-xlsx");
+    const inputImportXlsx = document.getElementById("input-import-xlsx");
     const btnCsv = document.getElementById("btn-export-csv");
     const btnJson = document.getElementById("btn-export-json");
     const btnImportJson = document.getElementById("btn-import-json");
     const inputImportJson = document.getElementById("input-import-json");
-    const btnSyncPending = document.getElementById("btn-sync-pending");
     const btnClear = document.getElementById("btn-clear-db");
-
-    // Pestañas
-    document.querySelectorAll(".modal-tab").forEach((tabBtn) => {
-      tabBtn.addEventListener("click", function () {
-        switchTab(tabBtn.getAttribute("data-tab"));
-      });
-    });
 
     function openModal() {
       showBanner("researcher-feedback-banner", "");
-      showBanner("cloud-config-feedback", "");
       render();
       modal.classList.remove("hidden");
     }
@@ -506,7 +358,78 @@
       });
     }
 
-    // Opción 3: Importar uno o varios archivos JSON y combinarlos
+    // Importar y unir uno o varios archivos Excel (.xlsx)
+    if (btnImportXlsx && inputImportXlsx) {
+      btnImportXlsx.addEventListener("click", function () {
+        inputImportXlsx.value = "";
+        inputImportXlsx.click();
+      });
+
+      inputImportXlsx.addEventListener("change", async function () {
+        const files = Array.from(inputImportXlsx.files || []);
+        if (files.length === 0) return;
+
+        btnImportXlsx.disabled = true;
+        btnImportXlsx.textContent = "Leyendo Excels…";
+
+        const allRecords = [];
+        let filesOk = 0;
+        let filesFailed = 0;
+        let firstError = "";
+
+        for (let i = 0; i < files.length; i++) {
+          try {
+            const parsed = await WasonApp.Excel.parseWorkbookFile(files[i]);
+            if (parsed.ok) {
+              filesOk++;
+              parsed.records.forEach((r) => allRecords.push(r));
+            } else {
+              filesFailed++;
+              if (!firstError && parsed.error) firstError = parsed.error;
+            }
+          } catch (err) {
+            filesFailed++;
+            if (!firstError && err && err.message) firstError = err.message;
+          }
+        }
+
+        let mergeRes = { ok: true, added: 0, updated: 0, skipped: 0 };
+        if (allRecords.length > 0) {
+          mergeRes = WasonApp.Storage.mergeRecords(allRecords);
+        }
+
+        btnImportXlsx.disabled = false;
+        btnImportXlsx.textContent = "Importar / Unir Excels (.xlsx)";
+
+        render();
+        if (typeof onDatabaseCleared === "function") {
+          onDatabaseCleared();
+        }
+
+        if (filesOk === 0) {
+          showBanner(
+            "researcher-feedback-banner",
+            firstError || "No se pudo importar ningún registro válido de los archivos Excel seleccionados.",
+            "error"
+          );
+          return;
+        }
+
+        const parts = [`${filesOk} archivo(s) Excel leído(s)`];
+        parts.push(`${mergeRes.added} nuevo(s)`);
+        if (mergeRes.updated > 0) parts.push(`${mergeRes.updated} actualizado(s)`);
+        if (mergeRes.skipped > 0) parts.push(`${mergeRes.skipped} duplicado(s) omitido(s)`);
+        if (filesFailed > 0) parts.push(`${filesFailed} archivo(s) no válido(s)`);
+
+        showBanner(
+          "researcher-feedback-banner",
+          `Fusión completada: ${parts.join(", ")}.`,
+          filesFailed > 0 ? "warning" : "success"
+        );
+      });
+    }
+
+    // Importar uno o varios archivos JSON y combinarlos
     if (btnImportJson && inputImportJson) {
       btnImportJson.addEventListener("click", function () {
         inputImportJson.value = "";
@@ -519,6 +442,7 @@
 
         let totalAdded = 0;
         let totalUpdated = 0;
+        let totalSkipped = 0;
         let totalErrors = 0;
 
         for (let i = 0; i < files.length; i++) {
@@ -528,6 +452,7 @@
             if (res.ok) {
               totalAdded += res.added;
               totalUpdated += res.updated;
+              totalSkipped += res.skipped || 0;
             } else {
               totalErrors++;
             }
@@ -541,42 +466,20 @@
           onDatabaseCleared(); // Refresca próximo ID sugerido
         }
 
-        if (totalErrors > 0 && totalAdded === 0 && totalUpdated === 0) {
+        if (totalErrors > 0 && totalAdded === 0 && totalUpdated === 0 && totalSkipped === 0) {
           showBanner(
             "researcher-feedback-banner",
             "No se pudo importar ningún registro válido de los archivos seleccionados.",
             "error"
           );
         } else {
+          const parts = [`${totalAdded} nuevo(s)`, `${totalUpdated} actualizado(s)`];
+          if (totalSkipped > 0) parts.push(`${totalSkipped} duplicado(s) omitido(s)`);
+          if (totalErrors > 0) parts.push(`${totalErrors} archivo(s) con formato inválido`);
           showBanner(
             "researcher-feedback-banner",
-            `Importación completada: ${totalAdded} nuevo(s), ${totalUpdated} actualizado(s)` +
-              (totalErrors > 0 ? ` (${totalErrors} archivo(s) con formato inválido).` : "."),
+            `Importación completada: ${parts.join(", ")}.`,
             totalErrors > 0 ? "warning" : "success"
-          );
-        }
-      });
-    }
-
-    // Sincronizar registros pendientes a Google Sheets
-    if (btnSyncPending) {
-      btnSyncPending.addEventListener("click", async function () {
-        btnSyncPending.disabled = true;
-        btnSyncPending.textContent = "Sincronizando…";
-        const res = await WasonApp.Cloud.syncAllPending();
-        btnSyncPending.disabled = false;
-        render();
-        if (res.ok) {
-          showBanner(
-            "researcher-feedback-banner",
-            `Sincronización completada: ${res.synced} registro(s) enviados a Google Sheets.`,
-            "success"
-          );
-        } else {
-          showBanner(
-            "researcher-feedback-banner",
-            res.error || `Se enviaron ${res.synced} registro(s), pero fallaron ${res.failed}.`,
-            "warning"
           );
         }
       });
@@ -601,96 +504,7 @@
       });
     }
 
-    // ---- Controles de la pestaña Google Sheets ----
-    const btnSaveCloud = document.getElementById("btn-save-cloud");
-    const btnTestCloud = document.getElementById("btn-test-cloud");
-    const btnClearCloud = document.getElementById("btn-clear-cloud");
-    const btnCopyShare = document.getElementById("btn-copy-share-link");
-    const btnCopyScript = document.getElementById("btn-copy-apps-script");
-
-    if (btnSaveCloud) {
-      btnSaveCloud.addEventListener("click", function () {
-        const url = document.getElementById("input-cloud-script-url").value.trim();
-        const tag = document.getElementById("input-cloud-researcher-tag").value.trim();
-        const check = WasonApp.Cloud.validateScriptUrl(url);
-        if (!check.valid) {
-          showBanner("cloud-config-feedback", check.reason, "error");
-          return;
-        }
-        WasonApp.Cloud.saveLocalConfig({ scriptUrl: url, researcherTag: tag });
-        render();
-        showBanner(
-          "cloud-config-feedback",
-          "Conexión guardada. Ya puedes copiar tu enlace personalizado o pulsar «Probar conexión».",
-          "success"
-        );
-      });
-    }
-
-    if (btnTestCloud) {
-      btnTestCloud.addEventListener("click", async function () {
-        const url = document.getElementById("input-cloud-script-url").value.trim();
-        const tag = document.getElementById("input-cloud-researcher-tag").value.trim();
-        const check = WasonApp.Cloud.validateScriptUrl(url);
-        if (!check.valid) {
-          showBanner("cloud-config-feedback", check.reason, "error");
-          return;
-        }
-
-        btnTestCloud.disabled = true;
-        btnTestCloud.textContent = "Probando…";
-        showBanner("cloud-config-feedback", "Enviando fila de prueba a tu Google Sheets…", "");
-
-        const res = await WasonApp.Cloud.testConnection(url, tag);
-        btnTestCloud.disabled = false;
-        btnTestCloud.textContent = "Probar conexión (enviar fila de prueba)";
-
-        if (res.ok) {
-          WasonApp.Cloud.saveLocalConfig({ scriptUrl: url, researcherTag: tag });
-          render();
-          const info = res.data
-            ? ` (Hoja «${res.data.sheetName}», fila ${res.data.rowNumber})`
-            : "";
-          showBanner(
-            "cloud-config-feedback",
-            `¡Conexión verificada con éxito! Se ha escrito una fila TEST_CONEXION en tu Google Sheet${info}.`,
-            "success"
-          );
-        } else {
-          showBanner("cloud-config-feedback", res.error, "error");
-        }
-      });
-    }
-
-    if (btnClearCloud) {
-      btnClearCloud.addEventListener("click", function () {
-        WasonApp.Cloud.clearLocalConfig();
-        document.getElementById("input-cloud-script-url").value = "";
-        document.getElementById("input-cloud-researcher-tag").value = "";
-        render();
-        showBanner("cloud-config-feedback", "Conexión local desconectada.", "warning");
-      });
-    }
-
-    if (btnCopyShare) {
-      btnCopyShare.addEventListener("click", function () {
-        const shareVal = document.getElementById("input-shareable-link").value;
-        if (shareVal) copyToClipboard(shareVal, btnCopyShare, "Copiar enlace");
-      });
-    }
-
-    if (btnCopyScript) {
-      btnCopyScript.addEventListener("click", function () {
-        copyToClipboard(
-          WasonApp.Cloud.APPS_SCRIPT_CODE,
-          btnCopyScript,
-          "Copiar código Apps Script"
-        );
-      });
-    }
-
     updateHeaderCount();
-    renderCloudTab();
   }
 
   WasonApp.ResearcherPanel = {

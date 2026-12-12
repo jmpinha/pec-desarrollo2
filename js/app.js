@@ -586,17 +586,6 @@
     WasonApp.Storage.upsertRecord(state.session);
     WasonApp.ResearcherPanel.updateHeaderCount();
 
-    // Sincronización automática en segundo plano si hay Google Sheets activo
-    if (WasonApp.Cloud && WasonApp.Cloud.getActiveConfig().scriptUrl) {
-      state.session.cloudSync = { status: "pending" };
-      WasonApp.Storage.upsertRecord(state.session);
-      WasonApp.Cloud.syncRecord(state.session).then(function () {
-        if (state.currentView === "complete") {
-          renderCompleteCloudStatus();
-        }
-      });
-    }
-
     enterFeedbackPhase();
   }
 
@@ -729,42 +718,16 @@
      PANTALLA FINAL
      ========================================================================= */
 
-  function renderCompleteCloudStatus() {
-    const box = document.getElementById("complete-cloud-status");
-    if (!box || !WasonApp.Cloud || !state.session) return;
-
-    const active = WasonApp.Cloud.getActiveConfig();
-    if (!active.scriptUrl) {
-      box.classList.add("hidden");
-      box.innerHTML = "";
+  function setCompleteExportStatus(message, type) {
+    const box = document.getElementById("complete-export-status");
+    if (!box) return;
+    if (!message) {
+      box.className = "inline-notice hidden";
+      box.textContent = "";
       return;
     }
-
-    const sync = state.session.cloudSync;
-    box.classList.remove("hidden");
-
-    if (sync && sync.status === "synced") {
-      box.className = "inline-notice is-success";
-      box.innerHTML = `<span>✓ Resultados enviados y guardados correctamente en Google Sheets.</span>`;
-    } else if (sync && sync.status === "error") {
-      box.className = "inline-notice is-warning";
-      box.innerHTML = `
-        <span>No se pudo enviar a Google Sheets (${escapeHtml(sync.error || "sin conexión")}). Tus datos están a salvo localmente.</span>
-        <button type="button" id="btn-retry-cloud-complete" class="btn btn-secondary btn-sm">Reintentar envío</button>
-      `;
-      const retryBtn = document.getElementById("btn-retry-cloud-complete");
-      if (retryBtn) {
-        retryBtn.addEventListener("click", async function () {
-          retryBtn.disabled = true;
-          retryBtn.textContent = "Enviando…";
-          await WasonApp.Cloud.syncRecord(state.session);
-          renderCompleteCloudStatus();
-        });
-      }
-    } else {
-      box.className = "inline-notice";
-      box.innerHTML = `<span>Enviando resultados a Google Sheets…</span>`;
-    }
+    box.className = "inline-notice" + (type ? " is-" + type : "");
+    box.textContent = message;
   }
 
   function enterCompletePhase() {
@@ -797,7 +760,7 @@
       )
       .join("");
 
-    renderCompleteCloudStatus();
+    setCompleteExportStatus("", "");
     showView("complete");
   }
 
@@ -871,11 +834,27 @@
     document.getElementById("justification-form").addEventListener("submit", handleJustificationSubmit);
     document.getElementById("btn-next-after-feedback").addEventListener("click", handleNextAfterFeedback);
     document.getElementById("btn-new-participant").addEventListener("click", resetForNewParticipant);
-    const btnDownloadSession = document.getElementById("btn-download-session-json");
-    if (btnDownloadSession) {
-      btnDownloadSession.addEventListener("click", function () {
-        if (state.session) {
-          WasonApp.Storage.exportSingleSessionJson(state.session);
+    const btnShareSessionXlsx = document.getElementById("btn-share-session-xlsx");
+    if (btnShareSessionXlsx) {
+      btnShareSessionXlsx.addEventListener("click", async function () {
+        if (!state.session) return;
+        btnShareSessionXlsx.disabled = true;
+        try {
+          const res = await WasonApp.Excel.shareOrDownloadSingleSession(state.session);
+          if (res.method === "shared") {
+            setCompleteExportStatus(`✓ Archivo Excel (${res.filename}) compartido correctamente.`, "success");
+          } else if (res.method === "downloaded") {
+            setCompleteExportStatus(
+              `✓ Archivo Excel (${res.filename}) descargado. Ya puedes enviarlo por WhatsApp o correo.`,
+              "success"
+            );
+          } else {
+            setCompleteExportStatus("Envío cancelado. Puedes volver a pulsar el botón cuando quieras.", "warning");
+          }
+        } catch (_err) {
+          setCompleteExportStatus("No se pudo generar el archivo Excel (.xlsx).", "error");
+        } finally {
+          btnShareSessionXlsx.disabled = false;
         }
       });
     }
