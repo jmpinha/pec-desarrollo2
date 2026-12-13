@@ -117,6 +117,34 @@
           </p>
         </div>
 
+        <!-- Acceso rápido a Excel cuando ya existen datos guardados en localStorage -->
+        <div id="setup-saved-data-banner" class="saved-data-banner hidden" role="region" aria-label="Resultados guardados en este dispositivo">
+          <div class="saved-data-info">
+            <span class="saved-data-title">Ya tienes resultados guardados en este dispositivo</span>
+            <p id="setup-saved-data-count" class="saved-data-desc"></p>
+          </div>
+          <div class="saved-data-actions">
+            <button type="button" id="btn-setup-share-xlsx" class="btn btn-primary btn-sm">
+              <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98" />
+              </svg>
+              <span>Crear y enviar Excel (.xlsx)</span>
+            </button>
+            <button type="button" id="btn-setup-download-xlsx" class="btn btn-secondary btn-sm">
+              <svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="M7 10l5 5 5-5" />
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              <span>Descargar Excel</span>
+            </button>
+          </div>
+          <div id="setup-export-status" class="inline-notice hidden" aria-live="polite"></div>
+        </div>
+
         <form id="setup-form" novalidate>
           <!-- Sección A: Datos Sociodemográficos -->
           <fieldset class="form-section">

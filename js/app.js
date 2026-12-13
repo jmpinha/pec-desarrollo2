@@ -259,11 +259,42 @@
      FASE 1: CONFIGURACIÓN Y REGISTRO SOCIODEMOGRÁFICO
      ========================================================================= */
 
+  function setSetupExportStatus(message, type) {
+    const box = document.getElementById("setup-export-status");
+    if (!box) return;
+    if (!message) {
+      box.className = "inline-notice hidden";
+      box.textContent = "";
+      return;
+    }
+    box.className = "inline-notice" + (type ? " is-" + type : "");
+    box.textContent = message;
+  }
+
+  function refreshSetupSavedDataBanner() {
+    const banner = document.getElementById("setup-saved-data-banner");
+    const countEl = document.getElementById("setup-saved-data-count");
+    if (!banner || !countEl) return;
+
+    const records = WasonApp.Storage.getRecords();
+    if (records.length > 0) {
+      countEl.textContent =
+        records.length === 1
+          ? "Hay 1 resultado guardado en este dispositivo. Puedes crear y descargar el Excel ahora mismo; recuerda enviárselo por WhatsApp o correo a la persona que te pasó este enlace."
+          : `Hay ${records.length} resultados guardados en este dispositivo. Puedes crear y descargar el Excel unificado ahora mismo; recuerda enviárselo por WhatsApp o correo a la persona que te pasó este enlace.`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+      setSetupExportStatus("", "");
+    }
+  }
+
   function refreshSetupDefaults() {
     const idInput = document.getElementById("input-participant-id");
     if (idInput) {
       idInput.value = WasonApp.Storage.getNextParticipantId();
     }
+    refreshSetupSavedDataBanner();
   }
 
   function resolveBlockSequence(designMode) {
@@ -948,6 +979,50 @@
     document.getElementById("justification-form").addEventListener("submit", handleJustificationSubmit);
     document.getElementById("btn-next-after-feedback").addEventListener("click", handleNextAfterFeedback);
     document.getElementById("btn-new-participant").addEventListener("click", resetForNewParticipant);
+
+    // Botones rápidos de Excel en pantalla de inicio cuando hay datos en localStorage
+    const btnSetupShareXlsx = document.getElementById("btn-setup-share-xlsx");
+    if (btnSetupShareXlsx) {
+      btnSetupShareXlsx.addEventListener("click", async function () {
+        const records = WasonApp.Storage.getRecords();
+        if (records.length === 0) return;
+        btnSetupShareXlsx.disabled = true;
+        try {
+          const res = await WasonApp.Excel.shareOrDownloadWorkbook(records);
+          if (res.method === "shared") {
+            setSetupExportStatus(`✓ Archivo Excel (${res.filename}) compartido correctamente.`, "success");
+          } else if (res.method === "downloaded") {
+            setSetupExportStatus(
+              `✓ Archivo Excel (${res.filename}) descargado. Recuerda enviárselo por WhatsApp o correo a la persona que te pasó este enlace.`,
+              "success"
+            );
+          } else {
+            setSetupExportStatus("Envío cancelado. Puedes volver a pulsar el botón cuando quieras.", "warning");
+          }
+        } catch (_err) {
+          setSetupExportStatus("No se pudo generar el archivo Excel (.xlsx).", "error");
+        } finally {
+          btnSetupShareXlsx.disabled = false;
+        }
+      });
+    }
+
+    const btnSetupDownloadXlsx = document.getElementById("btn-setup-download-xlsx");
+    if (btnSetupDownloadXlsx) {
+      btnSetupDownloadXlsx.addEventListener("click", function () {
+        const records = WasonApp.Storage.getRecords();
+        if (records.length === 0) return;
+        try {
+          WasonApp.Excel.exportWorkbook(records);
+          setSetupExportStatus(
+            "✓ Archivo Excel (.xlsx) descargado. Recuerda enviárselo por WhatsApp o correo a la persona que te pasó este enlace.",
+            "success"
+          );
+        } catch (_err) {
+          setSetupExportStatus("No se pudo generar el archivo Excel (.xlsx).", "error");
+        }
+      });
+    }
     const btnShareSessionXlsx = document.getElementById("btn-share-session-xlsx");
     if (btnShareSessionXlsx) {
       btnShareSessionXlsx.addEventListener("click", async function () {

@@ -547,6 +547,50 @@
   }
 
   /**
+   * Genera el .xlsx con todos los registros guardados y lo comparte mediante la API
+   * nativa del dispositivo (WhatsApp / correo en móvil) o lo descarga en PC.
+   * @param {Array<Object>} records
+   * @returns {Promise<{ method: "shared"|"downloaded"|"cancelled", filename: string }>}
+   */
+  async function shareOrDownloadWorkbook(records) {
+    const list = Array.isArray(records) ? records : [];
+    if (list.length === 0) {
+      throw new Error("No hay datos guardados para exportar.");
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    const filename = `wason_uned_datos_${stamp}.xlsx`;
+    const bytes = buildWorkbookBytes(list);
+
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function" &&
+      typeof File === "function"
+    ) {
+      try {
+        const file = new File([bytes], filename, { type: XLSX_MIME });
+        if (navigator.canShare({ files: [file] })) {
+          const countText =
+            list.length === 1 ? "1 participante" : `${list.length} participantes`;
+          await navigator.share({
+            files: [file],
+            title: `Resultados Wason UNED (${countText})`,
+            text: `Adjunto el archivo Excel con los resultados de la Tarea de Selección de Wason (${countText}).`
+          });
+          return { method: "shared", filename };
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return { method: "cancelled", filename };
+        }
+      }
+    }
+
+    downloadBytes(bytes, filename);
+    return { method: "downloaded", filename };
+  }
+
+  /**
    * Genera el .xlsx de una única sesión y lo comparte mediante la API nativa
    * del dispositivo (en móvil adjunta a WhatsApp / correo) o lo descarga en PC.
    * @param {Object} sessionRecord
@@ -1243,6 +1287,7 @@
   WasonApp.Excel = {
     buildWorkbookBytes,
     exportWorkbook,
+    shareOrDownloadWorkbook,
     shareOrDownloadSingleSession,
     parseWorkbookBytes,
     parseWorkbookFile

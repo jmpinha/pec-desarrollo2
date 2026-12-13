@@ -1906,3 +1906,48 @@ textarea:focus {
   background: var(--danger-bg);
   color: var(--danger);
 }
+
+
+/* ==========================================================================
+   Banner de acceso rápido a Excel en pantalla de inicio (localStorage)
+   ========================================================================== */
+
+.saved-data-banner {
+  background: var(--accent-soft);
+  border: 1.5px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.saved-data-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.saved-data-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.saved-data-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.saved-data-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.saved-data-banner .inline-notice {
+  margin-bottom: 0;
+}
