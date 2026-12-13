@@ -66,23 +66,41 @@
   }
 
   /**
-   * Genera el siguiente código de participante secuencial (S01, S02, S03...).
+   * Genera un código de participante anónimo y aleatorio (p. ej. S-7K4M9)
+   * usando caracteres sin ambigüedad visual (sin 0/O ni 1/I) para evitar
+   * colisiones al unir Excels de distintos participantes remotos.
    * @returns {string}
    */
   function getNextParticipantId() {
-    const records = getRecords();
-    let maxNum = 0;
+    const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const length = 5;
+    const existingIds = new Set(
+      getRecords().map((rec) => String(rec.participantId || "").trim().toUpperCase())
+    );
 
-    records.forEach((rec) => {
-      const match = /^S(\d+)$/i.exec((rec.participantId || "").trim());
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > maxNum) maxNum = num;
+    function generateCandidate() {
+      let code = "S-";
+      if (global.crypto && typeof global.crypto.getRandomValues === "function") {
+        const buf = new Uint32Array(length);
+        global.crypto.getRandomValues(buf);
+        for (let i = 0; i < length; i++) {
+          code += alphabet[buf[i] % alphabet.length];
+        }
+      } else {
+        for (let i = 0; i < length; i++) {
+          code += alphabet[Math.floor(Math.random() * alphabet.length)];
+        }
       }
-    });
+      return code;
+    }
 
-    const nextNum = Math.max(maxNum + 1, records.length + 1);
-    return "S" + String(nextNum).padStart(2, "0");
+    let candidate = generateCandidate();
+    let attempts = 0;
+    while (existingIds.has(candidate) && attempts < 20) {
+      candidate = generateCandidate();
+      attempts++;
+    }
+    return candidate;
   }
 
   /**
